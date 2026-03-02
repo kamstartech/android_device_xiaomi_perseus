@@ -1,0 +1,3 @@
+rootProject.name = 'PhoshApp'
+include ':phosh-app'
+project(':phosh-app').projectDir = file('.')

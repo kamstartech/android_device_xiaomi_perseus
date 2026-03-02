@@ -34,5 +34,6 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     NetHunterTerm \
     Nethunter \
+    PhoshApp \
     privapp-permissions-nethunter.xml
 
