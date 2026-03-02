@@ -8,3 +8,10 @@ persist.camera.saf.stablecnt=3
 
 # Display
 ro.surface_flinger.has_wide_color_display=true
+
+# Raise gesture exclusion limit so fullscreen apps can block all edge gestures
+persist.sys.gesture.exclusion_limit_dp=3000
+
+# Fake SELinux Enforcing for Stealth
+ro.build.selinux=1
+ro.boot.selinux=enforcing

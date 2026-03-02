@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.STATUS_BAR" />
 
     <uses-feature
         android:name="android.hardware.vulkan.version"
@@ -29,6 +30,7 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@style/FullscreenTheme"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:enableOnBackInvokedCallback="true" />
     </application>
 </manifest>

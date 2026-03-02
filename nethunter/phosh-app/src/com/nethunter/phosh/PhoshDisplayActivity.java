@@ -2,23 +2,26 @@ package com.nethunter.phosh;
 
 import android.app.Activity;
 import android.graphics.Rect;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.PointerIcon;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import androidx.annotation.NonNull;
 
 import java.util.Collections;
 
 public class PhoshDisplayActivity extends Activity implements SurfaceHolder.Callback {
     private SurfaceView surfaceView;
+    private OnBackInvokedCallback backCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,8 +45,23 @@ public class PhoshDisplayActivity extends Activity implements SurfaceHolder.Call
         // Hide cursor
         surfaceView.setPointerIcon(PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL));
 
-        // Immersive fullscreen — hide status bar, nav bar, and system gestures
+        applyImmersiveMode();
+
+        // Block predictive back gesture (Android 14+)
+        backCallback = () -> { /* consume — do nothing */ };
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_OVERLAY, backCallback);
+
+        // Reapply gesture exclusion rects on every layout change
         View decorView = window.getDecorView();
+        decorView.getViewTreeObserver().addOnGlobalLayoutListener(
+                this::applyGestureExclusion);
+    }
+
+    private void applyImmersiveMode() {
+        Window window = getWindow();
+        View decorView = window.getDecorView();
+
         decorView.setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -58,28 +76,23 @@ public class PhoshDisplayActivity extends Activity implements SurfaceHolder.Call
             insetsController.setSystemBarsBehavior(
                     WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         }
+    }
 
-        // Exclude the entire screen from system gesture zones
-        decorView.post(() -> {
-            Rect fullScreen = new Rect(0, 0,
-                    decorView.getWidth(), decorView.getHeight());
+    private void applyGestureExclusion() {
+        View decorView = getWindow().getDecorView();
+        int w = decorView.getWidth();
+        int h = decorView.getHeight();
+        if (w > 0 && h > 0) {
             decorView.setSystemGestureExclusionRects(
-                    Collections.singletonList(fullScreen));
-        });
+                    Collections.singletonList(new Rect(0, 0, w, h)));
+        }
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            View decorView = getWindow().getDecorView();
-            decorView.setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                    | View.SYSTEM_UI_FLAG_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            applyImmersiveMode();
         }
     }
 
@@ -90,6 +103,14 @@ public class PhoshDisplayActivity extends Activity implements SurfaceHolder.Call
         int action = event.getActionMasked();
         nativeSendTouchEvent(action, x, y);
         return true;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+        }
     }
 
     @Override
