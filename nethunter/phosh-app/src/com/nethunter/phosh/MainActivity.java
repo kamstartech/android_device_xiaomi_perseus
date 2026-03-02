@@ -68,12 +68,12 @@ public class MainActivity extends Activity {
     private boolean isNamespaceRunning() {
         try {
             Process p = Runtime.getRuntime().exec(
-                new String[]{"sh", "-c", "ps -ef | grep nethunter-init | grep -v grep"});
+                new String[]{"getprop", "nethunter.status"});
             BufferedReader reader = new BufferedReader(
                 new InputStreamReader(p.getInputStream()));
             String line = reader.readLine();
             p.waitFor();
-            return line != null && !line.isEmpty();
+            return line != null && line.trim().equals("Ready");
         } catch (Exception e) {
             return false;
         }
@@ -85,9 +85,12 @@ public class MainActivity extends Activity {
         startBtn.setEnabled(false);
 
         new Thread(() -> {
-            runCommand("/vendor/bin/nethunter-service start");
+            runCommand("setprop ctl.start nethunter-initializer");
             // Wait for services to come up
-            try { Thread.sleep(3000); } catch (InterruptedException ignored) {}
+            for (int i = 0; i < 15; i++) {
+                try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+                if (isNamespaceRunning()) break;
+            }
             handler.post(this::refreshStatus);
         }).start();
     }
@@ -98,7 +101,7 @@ public class MainActivity extends Activity {
         stopBtn.setEnabled(false);
 
         new Thread(() -> {
-            runCommand("/vendor/bin/nethunter-service stop");
+            runCommand("setprop ctl.stop nethunter-bridge");
             try { Thread.sleep(1000); } catch (InterruptedException ignored) {}
             handler.post(this::refreshStatus);
         }).start();
