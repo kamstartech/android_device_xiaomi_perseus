@@ -245,43 +245,49 @@ chmod +x /usr/bin/phosh-session
 /etc/init.d/ssh start > /var/log/ssh.log 2>&1
 
 # 4. Process Monitor Loop (Background)
+# Track PIDs directly to avoid pgrep race conditions
+PHOSH_PID=0
+WLINPUT_PID=0
+STREAM_PID=0
 PHOSH_FAILS=0
 (
     while true; do
-        # Start entire Phosh stack via phosh-session (phoc + phosh, no gnome-session)
-        if ! pgrep phoc > /dev/null; then
+        # --- Phosh stack (dbus-run-session → phosh-session → phoc → phosh) ---
+        if [ $PHOSH_PID -eq 0 ] || ! kill -0 $PHOSH_PID 2>/dev/null; then
             PHOSH_FAILS=$((PHOSH_FAILS + 1))
             DELAY=$((PHOSH_FAILS * 5))
             [ $DELAY -gt 30 ] && DELAY=30
-            # Clean up stale wayland sockets before restart
             rm -f $XDG_RUNTIME_DIR/wayland-*
             echo "[$(date)] Starting Phosh stack (attempt $PHOSH_FAILS)..." >> /var/log/nethunter-init.log
             dbus-run-session phosh-session > /var/log/phosh.log 2>&1 &
+            PHOSH_PID=$!
             sleep $DELAY
         else
             PHOSH_FAILS=0
         fi
         
-        # Ensure Wayland input client is running (touch/pointer injection via virtual-pointer protocol)
+        # --- Wayland input client (touch/pointer injection) ---
         if [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
-            if ! pgrep -x nethunter-wl-in > /dev/null; then
+            if [ $WLINPUT_PID -eq 0 ] || ! kill -0 $WLINPUT_PID 2>/dev/null; then
                 echo "[$(date)] Starting Wayland input client..." >> /var/log/nethunter-init.log
                 nethunter-wl-input >> /var/log/wl-input.log 2>&1 &
+                WLINPUT_PID=$!
             fi
         fi
 
-        # Ensure Stream is running (wf-recorder → pipe → ffmpeg → unix socket)
+        # --- Video stream (wf-recorder → ffmpeg → unix socket) ---
         if [ -S /dev/socket/nethunter_ui.sock ] && [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
-            if ! pgrep wf-recorder > /dev/null; then
+            if [ $STREAM_PID -eq 0 ] || ! kill -0 $STREAM_PID 2>/dev/null; then
                 echo "[$(date)] Starting UI Stream..." >> /var/log/nethunter-init.log
                 WAYLAND_DISPLAY=wayland-0 \
                 wf-recorder -c rawvideo -p pixel_format=rgba -m rawvideo -f pipe:1 2>>/var/log/wf.log | \
                 ffmpeg -f rawvideo -pixel_format rgba -video_size 1080x2340 -i pipe:0 \
                        -f rawvideo -y unix:/dev/socket/nethunter_ui.sock >> /var/log/wf.log 2>&1 &
+                STREAM_PID=$!
             fi
         fi
         
-        sleep 3
+        sleep 5
     done
 ) &
 
