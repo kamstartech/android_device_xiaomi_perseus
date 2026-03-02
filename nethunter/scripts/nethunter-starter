@@ -1,0 +1,165 @@
+#!/system/bin/sh
+# NetHunter Namespace Starter
+# Uses the nethunter-bridge (port 30000) to control namespace with root permissions
+
+BRIDGE_PORT=30000
+BRIDGE_ADDR=127.0.0.1
+BASE_URL="https://kali.download/nethunter-images/current/rootfs"
+INSTALL_DIR="/data/local/nh_install"
+ARCHIVE_NAME="kalifs.tar.xz"
+
+send_command() {
+    echo "$1" | /system/bin/nc $BRIDGE_ADDR $BRIDGE_PORT
+}
+
+detect_arch() {
+    case "$(uname -m)" in
+        aarch64)       echo "arm64" ;;
+        armv7l|armv8l) echo "armhf" ;;
+        x86_64)        echo "amd64" ;;
+        i*86)          echo "i386" ;;
+        *)             echo "unknown" ;;
+    esac
+}
+
+do_bootstrap() {
+    TYPE="${1:-minimal}"
+    ARCH=$(detect_arch)
+    
+    if [ "$ARCH" = "unknown" ]; then
+        echo "ERROR: Unknown architecture: $(uname -m)"
+        exit 1
+    fi
+    
+    # Validate type
+    case "$TYPE" in
+        minimal|nano|full) ;;
+        *)
+            echo "ERROR: Invalid type '$TYPE'. Use: minimal, nano, or full"
+            exit 1
+            ;;
+    esac
+    
+    FILENAME="kali-nethunter-rootfs-${TYPE}-${ARCH}.tar.xz"
+    URL="${BASE_URL}/${FILENAME}"
+    
+    echo "=== NetHunter Bootstrap ==="
+    echo "Architecture: $ARCH"
+    echo "Type: $TYPE"
+    echo "URL: $URL"
+    echo ""
+    
+    # Create install directory
+    mkdir -p "$INSTALL_DIR"
+    
+    # Download using curl (available on system)
+    echo "Downloading rootfs (this may take a while)..."
+    if /system/bin/curl -L -o "${INSTALL_DIR}/${ARCHIVE_NAME}" --progress-bar "$URL"; then
+        echo ""
+        echo "Download complete: ${INSTALL_DIR}/${ARCHIVE_NAME}"
+        ls -lh "${INSTALL_DIR}/${ARCHIVE_NAME}"
+        echo ""
+        echo "Run 'nethunter-starter install' to extract the chroot."
+    else
+        echo "ERROR: Download failed"
+        rm -f "${INSTALL_DIR}/${ARCHIVE_NAME}"
+        exit 1
+    fi
+}
+
+case "$1" in
+    start)
+        sleep 3
+        send_command "/vendor/bin/nethunter-service start"
+        ;;
+    exec)
+        # Inject command into existing namespace
+        shift
+        PID_FILE="/data/local/tmp/nethunter-kali.pid"
+        if [ ! -f "$PID_FILE" ]; then
+            echo "Error: NetHunter is not running."
+            exit 1
+        fi
+        TARGET_PID=$(cat "$PID_FILE")
+        # Use nsenter to join Mount, UTS, IPC, and PID namespaces
+        # We also enter the root directory of the chroot
+        exec runcon u:r:su:s0 /system/bin/busybox_nh nsenter -t "$TARGET_PID" -m -u -i -p -r /data/local/nhsystem/kalifs "$@"
+        ;;
+    login)
+        # Interactive login
+        $0 exec /bin/bash -l
+        ;;
+    stop)
+        send_command "/vendor/bin/nethunter-service stop"
+        ;;
+    restart)
+        send_command "/vendor/bin/nethunter-service stop"
+        sleep 2
+        send_command "/vendor/bin/nethunter-service start"
+        ;;
+    status)
+        send_command "/vendor/bin/nethunter-service status"
+        ;;
+    mounts)
+        send_command "/vendor/bin/nethunter-service mounts"
+        ;;
+    detect)
+        send_command "/vendor/bin/nethunter-service detect"
+        ;;
+    install)
+        send_command "/vendor/bin/nethunter-chroot-install"
+        ;;
+    auto-boot)
+        # Wait for bridge to be ready (up to 30 seconds)
+        MAX_TRIES=30
+        TRIES=0
+        until send_command "id" | grep -q "uid=0" || [ $TRIES -eq $MAX_TRIES ]; do
+            sleep 1
+            TRIES=$((TRIES + 1))
+        done
+        
+        if [ $TRIES -eq $MAX_TRIES ]; then
+            echo "ERROR: Root bridge not ready after $MAX_TRIES seconds"
+            exit 1
+        fi
+        
+        # 1. Ensure chroot is installed
+        send_command "/vendor/bin/nethunter-chroot-install"
+        
+        # 2. Start namespace (which handles mounts + init)
+        send_command "/vendor/bin/nethunter-service start"
+        
+        # 3. Detect status
+        send_command "/vendor/bin/nethunter-service detect"
+        ;;
+    bootstrap)
+        do_bootstrap "$2"
+        ;;
+    *)
+        echo "NetHunter Starter - Control namespace via bridge"
+        echo ""
+        echo "Usage: $0 <command> [options]"
+        echo ""
+        echo "Commands:"
+        echo "  start              Start Kali namespace"
+        echo "  exec               Run command inside namespace"
+        echo "  login              Login to namespace shell"
+        echo "  stop               Stop Kali namespace"
+        echo "  restart            Restart namespace"
+        echo "  status             Show namespace status"
+        echo "  mounts             Mount chroot filesystems"
+        echo "  detect             Detect and set properties"
+        echo "  install            Install chroot from archive"
+        echo "  bootstrap [type]   Download and prepare rootfs"
+        echo ""
+        echo "Bootstrap types:"
+        echo "  minimal            Bare minimum (~130MB) [default]"
+        echo "  nano               Small + basic tools (~180MB)"
+        echo "  full               Complete with all tools (~2GB)"
+        echo ""
+        echo "Example: $0 bootstrap nano"
+        exit 1
+        ;;
+esac
+
+exit 0

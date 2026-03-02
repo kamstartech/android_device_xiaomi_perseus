@@ -1,0 +1,376 @@
+#!/system/bin/sh
+# NetHunter Service Controller
+# Location: /vendor/bin/nethunter-service
+# Manages: Namespace lifecycle, mounts, and status detection
+
+# === Configuration ===
+REAL_CHROOT="/data/local/nhsystem/kali-arm64"
+CHROOT="/data/local/nhsystem/kalifs"
+PID_FILE="/data/local/tmp/nethunter-kali.pid"
+LOG_FILE="/data/adb/nethunter-service.log"
+STATUS_FILE="/data/local/.nethunter_status"
+
+# === Logging ===
+log() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+    echo "$1"
+}
+
+# === Find Busybox ===
+find_busybox() {
+    for path in /system/bin/busybox_nh /system/xbin/busybox_nh /data/local/nhsystem/kalifs/bin/busybox /system/bin/busybox /vendor/bin/busybox; do
+        if [ -x "$path" ]; then
+            echo "$path"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# === Mount Operations (from nh-mounts) ===
+do_mounts() {
+    log "Starting mount operations..."
+
+    # 0. Nuclear Cleanup: Forcibly unmount everything to ensure a clean state
+    # We use -l (lazy) to handle busy filesystems safely
+    for m in system vendor sdcard dev/dri dev/pts dev proc ""; do
+        umount -l "$CHROOT/$m" 2>/dev/null
+    done
+
+    if [ ! -d "$REAL_CHROOT" ]; then
+        log "Chroot directory NOT found at $REAL_CHROOT. Skipping mounts."
+        return 1
+    fi
+
+    # Setup SUID mount point
+    if [ -L "$CHROOT" ]; then rm "$CHROOT"; fi
+    [ ! -d "$CHROOT" ] && mkdir -p "$CHROOT"
+
+    # 1. Base Chroot Bind
+    if ! grep -qs "$CHROOT " /proc/mounts; then
+        runcon u:r:su:s0 mount -o bind "$REAL_CHROOT" "$CHROOT"
+        runcon u:r:su:s0 mount -o remount,suid,exec,dev "$CHROOT"
+    fi
+
+    # 2. Simplified Bind Mounts
+    # Note: proc and sys are now mounted from INSIDE the namespace for real PID isolation
+    for m in dev; do
+        [ ! -d "$CHROOT/$m" ] && mkdir -p "$CHROOT/$m"
+        if ! grep -qs "$CHROOT/$m " /proc/mounts; then
+            runcon u:r:su:s0 mount -o bind "/$m" "$CHROOT/$m"
+        fi
+    done
+
+    # 3. THE PTY & SHM FIX
+    # We must mount these from the host context to ensure they are available in the namespace
+    [ ! -d "$CHROOT/dev/shm" ] && mkdir -p "$CHROOT/dev/shm"
+    runcon u:r:su:s0 mount -t tmpfs tmpfs "$CHROOT/dev/shm" -o rw,nosuid,nodev,noexec,mode=1777
+    runcon u:r:su:s0 chmod 1777 "$CHROOT/dev/shm"
+    
+    [ ! -d "$CHROOT/dev/pts" ] && mkdir -p "$CHROOT/dev/pts"
+    runcon u:r:su:s0 mount -t devpts devpts "$CHROOT/dev/pts" -o rw,newinstance,gid=100000,mode=666,ptmxmode=0666
+    runcon u:r:su:s0 chmod 755 "$CHROOT/dev/pts"
+
+    # Ensure kali user has a runtime directory with correct ownership
+    mkdir -p "$CHROOT/run/user/100000"
+    runcon u:r:su:s0 chown 100000:100000 "$CHROOT/run/user/100000"
+    runcon u:r:su:s0 chmod 700 "$CHROOT/run/user/100000"
+
+
+
+
+    # 4. Mount Android Runtime partitions & GPU
+    # Also ensure UI socket directory exists
+    runcon u:r:su:s0 mkdir -p /dev/socket
+    runcon u:r:su:s0 chmod 777 /dev/socket
+    
+    for m in system vendor sdcard dev/dri; do
+        [ ! -d "$CHROOT/$m" ] && mkdir -p "$CHROOT/$m"
+        if ! grep -qs "$CHROOT/$m " /proc/mounts; then
+            runcon u:r:su:s0 mount -o bind "/$m" "$CHROOT/$m" 2>/dev/null
+        fi
+    done
+
+    log "Mount operations complete."
+    return 0
+}
+
+# === Detection/Status (from nh-detect) ===
+do_detect() {
+    # Check if chroot exists either at the active mount point or the real path
+    if ([ -d "$CHROOT" ] && [ -f "$CHROOT/bin/bash" ]) || ([ -d "$REAL_CHROOT" ] && [ -f "$REAL_CHROOT/bin/bash" ]); then
+        runcon u:r:su:s0 setprop nethunter.chroot.installed "true"
+        
+        if mount | grep -qs "$CHROOT "; then
+            runcon u:r:su:s0 setprop nethunter.chroot.mounted "true"
+            runcon u:r:su:s0 setprop nethunter.status "Ready"
+        else
+            runcon u:r:su:s0 setprop nethunter.chroot.mounted "false"
+            runcon u:r:su:s0 setprop nethunter.status "Stopped"
+        fi
+        
+        # Get version (prefer active mount)
+        VPATH="$CHROOT"
+        [ ! -f "$VPATH/etc/os-release" ] && VPATH="$REAL_CHROOT"
+        
+        if [ -f "$VPATH/etc/os-release" ]; then
+            version=$(grep "VERSION=" "$VPATH/etc/os-release" | cut -d'"' -f2)
+            runcon u:r:su:s0 setprop nethunter.chroot.version "$version"
+        fi
+    else
+        runcon u:r:su:s0 setprop nethunter.chroot.installed "false"
+        runcon u:r:su:s0 setprop nethunter.chroot.mounted "false"
+        runcon u:r:su:s0 setprop nethunter.status "Not Installed"
+    fi
+
+    # Create status file for manual inspection
+    {
+        echo "NetHunter Status"
+        echo "Generated: $(date)"
+        echo "Installed: $(getprop nethunter.chroot.installed)"
+        echo "Mounted: $(getprop nethunter.chroot.mounted)"
+        echo "Status: $(getprop nethunter.status)"
+    } > "$STATUS_FILE"
+    chmod 644 "$STATUS_FILE"
+}
+
+# === Start Namespace ===
+start_namespace() {
+    # Check if already running
+    if [ -f "$PID_FILE" ]; then
+        if kill -0 $(cat "$PID_FILE") 2>/dev/null; then
+            log "Kali namespace already running (PID $(cat $PID_FILE))."
+            return 1
+        else
+            rm "$PID_FILE"
+        fi
+    fi
+
+    # Verify real chroot exists first
+    if [ ! -d "$REAL_CHROOT/usr/bin" ] && [ ! -d "$REAL_CHROOT/bin" ]; then
+        log "Chroot not found at $REAL_CHROOT. Please install it first."
+        return 1
+    fi
+
+    # Clean up any residual mounts from previous failures to avoid 'busy' errors
+    umount -l "$CHROOT/proc" 2>/dev/null
+    umount -l "$CHROOT/sys" 2>/dev/null
+    umount -l "$CHROOT/dev/pts" 2>/dev/null
+    umount -l "$CHROOT/dev" 2>/dev/null
+
+    # Ensure mounts are done
+    do_mounts || return 1
+
+    # Find busybox
+    BUSYBOX=$(find_busybox)
+    if [ -z "$BUSYBOX" ]; then
+        log "ERROR: busybox not found."
+        return 1
+    fi
+
+    log "Starting Kali Linux Namespace..."
+
+    # Create nethunter-init script (Real PID 1 - Native Wayland)
+    log "Updating nethunter-init script with Native Wayland Phosh..."
+    mkdir -p "$CHROOT/usr/local/sbin"
+    cat > "$CHROOT/usr/local/sbin/nethunter-init" << 'INITEOF'
+#!/bin/bash
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root
+export USER=root
+export TERM=xterm
+export XDG_RUNTIME_DIR=/run/user/0
+export XDG_SESSION_TYPE=wayland
+export WLR_BACKENDS=headless
+export WLR_RENDERER=pixman
+export WLR_SESSION=noop
+export LIBSEAT_BACKEND=noop
+export WAYLAND_DISPLAY=wayland-0
+hostname nethunter 2>/dev/null || true
+
+# 0. System Foundation
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mkdir -p /dev/shm && mount -t tmpfs tmpfs /dev/shm -o rw,nosuid,nodev,noexec,mode=1777
+mkdir -p $XDG_RUNTIME_DIR && chmod 700 $XDG_RUNTIME_DIR
+
+# 1. Permission Fixes & Resource Limits
+chmod 1777 /tmp
+mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+rm -f /tmp/.X*-lock /tmp/.X11-unix/X*
+rm -f $XDG_RUNTIME_DIR/wayland-*
+
+# Increase inotify limits for dbus/GNOME
+echo 1024 > /proc/sys/fs/inotify/max_user_instances 2>/dev/null
+echo 65536 > /proc/sys/fs/inotify/max_user_watches 2>/dev/null
+
+# Create dconf database to suppress warnings
+mkdir -p /etc/dconf/db
+touch /etc/dconf/db/local
+dconf update 2>/dev/null
+
+# 2. Setup Phosh path and config
+ln -sf /usr/libexec/phosh /usr/bin/phosh
+
+# Write correct phoc.ini for headless at native resolution
+mkdir -p /etc/phosh
+cat > /etc/phosh/phoc.ini << 'PHOCEOF'
+[core]
+xwayland=false
+
+[output:HEADLESS-1]
+mode = 1080x2340
+scale = 2
+PHOCEOF
+cp /etc/phosh/phoc.ini /usr/share/phosh/phoc.ini
+
+# Rewrite phosh-session: headless + pixman, run phosh directly (no gnome-session/systemd)
+cat > /usr/bin/phosh-session << 'PHOSHSESSIONEOF'
+#!/bin/sh
+export WLR_BACKENDS=headless
+export WLR_RENDERER=pixman
+export WLR_SESSION=noop
+export LIBSEAT_BACKEND=noop
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=Phosh:GNOME
+export DISPLAY=:0
+PHOC_INI=/etc/phosh/phoc.ini
+[ -f "$PHOC_INI" ] || PHOC_INI=/usr/share/phosh/phoc.ini
+exec phoc -v -S -C "$PHOC_INI" -E "/usr/libexec/phosh"
+PHOSHSESSIONEOF
+chmod +x /usr/bin/phosh-session
+
+# 3. Start Core Services
+/etc/init.d/dbus start > /var/log/dbus.log 2>&1
+/etc/init.d/ssh start > /var/log/ssh.log 2>&1
+
+# 4. Process Monitor Loop (Background)
+PHOSH_FAILS=0
+(
+    while true; do
+        # Start entire Phosh stack via phosh-session (phoc + phosh, no gnome-session)
+        if ! pgrep phoc > /dev/null; then
+            PHOSH_FAILS=$((PHOSH_FAILS + 1))
+            DELAY=$((PHOSH_FAILS * 5))
+            [ $DELAY -gt 30 ] && DELAY=30
+            # Clean up stale wayland sockets before restart
+            rm -f $XDG_RUNTIME_DIR/wayland-*
+            echo "[$(date)] Starting Phosh stack (attempt $PHOSH_FAILS)..." >> /var/log/nethunter-init.log
+            dbus-run-session phosh-session > /var/log/phosh.log 2>&1 &
+            sleep $DELAY
+        else
+            PHOSH_FAILS=0
+        fi
+        
+        # Ensure Wayland input client is running (touch/pointer injection via virtual-pointer protocol)
+        if [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
+            if ! pgrep -x nethunter-wl-in > /dev/null; then
+                echo "[$(date)] Starting Wayland input client..." >> /var/log/nethunter-init.log
+                nethunter-wl-input >> /var/log/wl-input.log 2>&1 &
+            fi
+        fi
+
+        # Ensure Stream is running (wf-recorder → pipe → ffmpeg → unix socket)
+        if [ -S /dev/socket/nethunter_ui.sock ] && [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
+            if ! pgrep wf-recorder > /dev/null; then
+                echo "[$(date)] Starting UI Stream..." >> /var/log/nethunter-init.log
+                WAYLAND_DISPLAY=wayland-0 \
+                wf-recorder -c rawvideo -p pixel_format=rgba -m rawvideo -f pipe:1 2>>/var/log/wf.log | \
+                ffmpeg -f rawvideo -pixel_format rgba -video_size 1080x2340 -i pipe:0 \
+                       -f rawvideo -y unix:/dev/socket/nethunter_ui.sock >> /var/log/wf.log 2>&1 &
+            fi
+        fi
+        
+        sleep 3
+    done
+) &
+
+echo "NetHunter Native Wayland Pipeline Active." > /var/log/nethunter-init.log
+exec tail -f /dev/null
+INITEOF
+    chmod +x "$CHROOT/usr/local/sbin/nethunter-init"
+
+
+
+
+
+    # Launch namespace with Real PID 1 isolation (-p -f)
+    # mount --make-rprivate / is required to allow unshare -p -f on Android
+    runcon u:r:su:s0 mount --make-rprivate /
+    runcon u:r:su:s0 $BUSYBOX unshare -m -p -f -- /system/bin/chroot "$CHROOT" /usr/local/sbin/nethunter-init > "$CHROOT/var/log/namespace-boot.log" 2>&1 &
+    MAIN_PID=$!
+    
+    # Start the Virtual Touch Input Daemon
+    runcon u:r:su:s0 /vendor/bin/nethunter-input &
+    echo $! > "/data/local/tmp/nethunter-input.pid"
+
+    echo $MAIN_PID > "$PID_FILE"
+    echo -1000 > /proc/$MAIN_PID/oom_score_adj 2>/dev/null || true
+
+    log "Kali namespace started. Host PID: $MAIN_PID"
+    do_detect
+}
+
+# === Stop Namespace ===
+stop_namespace() {
+    if [ ! -f "$PID_FILE" ]; then
+        log "Kali is not running (no PID file)."
+        return 1
+    fi
+
+    TARGET_PID=$(cat "$PID_FILE")
+    log "Stopping Kali (Host PID $TARGET_PID)..."
+
+    kill -TERM "$TARGET_PID" 2>/dev/null
+    sleep 2
+    if kill -0 "$TARGET_PID" 2>/dev/null; then
+        kill -KILL "$TARGET_PID" 2>/dev/null
+    fi
+
+    # Kill Input Daemon
+    if [ -f "/data/local/tmp/nethunter-input.pid" ]; then
+        kill -9 $(cat "/data/local/tmp/nethunter-input.pid") 2>/dev/null
+        rm "/data/local/tmp/nethunter-input.pid"
+    fi
+
+    rm -f "$PID_FILE"
+    log "Kali namespace stopped."
+    do_detect
+}
+
+# === Show Status ===
+show_status() {
+    if [ -f "$PID_FILE" ] && kill -0 $(cat "$PID_FILE") 2>/dev/null; then
+        echo "Active (PID $(cat $PID_FILE))"
+    else
+        echo "Inactive"
+    fi
+}
+
+# === Main ===
+case "$1" in
+    start)
+        start_namespace
+        ;;
+    stop)
+        stop_namespace
+        ;;
+    restart)
+        stop_namespace
+        sleep 1
+        start_namespace
+        ;;
+    status)
+        show_status
+        ;;
+    mounts)
+        do_mounts
+        ;;
+    detect)
+        do_detect
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart|status|mounts|detect}"
+        exit 1
+        ;;
+esac

@@ -1,0 +1,107 @@
+#!/system/bin/sh
+# NetHunter Chroot Installation Script
+# Extracts embedded kalifs.tar.xz from temp folder to /data/local/nhsystem
+
+CHROOT_PATH="/data/local/nhsystem/kali-arm64"
+# NEW LOCATION in /data/
+CHROOT_ARCHIVE="/data/local/nh_install/kalifs.tar.xz"
+LOG_FILE="/data/local/tmp/nh_chroot_install.log"
+
+# Find busybox - try busybox_nh first (NetHunter), then regular busybox
+if [ -x /system/bin/busybox_nh ]; then
+    BUSYBOX=/system/bin/busybox_nh
+elif [ -x /system/xbin/busybox_nh ]; then
+    BUSYBOX=/system/xbin/busybox_nh
+elif [ -x /system/bin/busybox ]; then
+    BUSYBOX=/system/bin/busybox
+elif [ -x /system/xbin/busybox ]; then
+    BUSYBOX=/system/xbin/busybox
+else
+    echo "ERROR: busybox not found!" >> "$LOG_FILE"
+    exit 1
+fi
+
+log() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a "$LOG_FILE"
+}
+
+# Check if chroot already exists and is complete
+if [ -d "$CHROOT_PATH" ] && [ -f "$CHROOT_PATH/etc/debian_version" ] && [ -f "$CHROOT_PATH/bin/bash" ]; then
+    log "Chroot already installed at $CHROOT_PATH"
+    # Cleanup archive if it's still there after a successful boot
+    if [ -f "$CHROOT_ARCHIVE" ]; then
+        rm -f "$CHROOT_ARCHIVE"
+        log "Cleaned up installation archive."
+    fi
+    exit 0
+fi
+
+# Check if archive exists
+if [ ! -f "$CHROOT_ARCHIVE" ]; then
+    log "Chroot archive not found at $CHROOT_ARCHIVE"
+    exit 0
+fi
+
+log "Installing NetHunter chroot from /data/ local storage..."
+
+# Create chroot directory (remove if exists but incomplete)
+if [ -d "$CHROOT_PATH" ]; then
+    log "Cleaning incomplete chroot directory..."
+    for mount in sdcard system vendor dev/pts dev proc sys; do
+        umount -l "$CHROOT_PATH/$mount" 2>/dev/null
+    done
+    rm -rf "$CHROOT_PATH"
+fi
+
+# Extract to parent directory since tarball contains kali-arm64/ folder
+EXTRACT_DIR="/data/local/nhsystem"
+mkdir -p "$EXTRACT_DIR"
+cd "$EXTRACT_DIR"
+
+# Extract chroot using busybox_nh xzcat piped to tar
+log "Extracting chroot using $BUSYBOX (this may take several minutes)..."
+log "Archive size: $(ls -lh "$CHROOT_ARCHIVE" | awk '{print $5}')"
+
+# Use xzcat | tar pattern since tar -J may not work with all busybox builds
+if $BUSYBOX xzcat "$CHROOT_ARCHIVE" 2>>"$LOG_FILE" | $BUSYBOX tar xf - 2>>"$LOG_FILE"; then
+    # Verify extraction was successful by checking for key files
+    if [ -f "$CHROOT_PATH/etc/debian_version" ] || [ -f "$CHROOT_PATH/etc/os-release" ]; then
+        log "✓ Chroot extraction complete and verified"
+        
+        # Cleanup temp archive to reclaim space
+        rm -f "$CHROOT_ARCHIVE"
+        log "✓ Cleaned up installation archive"
+        
+        # Remove the temp directory if empty
+        rmdir /data/local/nh_install 2>/dev/null
+    else
+        log "✗ Extraction completed but chroot files not found - extraction may have failed"
+        exit 1
+    fi
+else
+    log "✗ Chroot extraction failed"
+    exit 1
+fi
+
+# Set permissions
+log "Setting permissions..."
+chmod 755 "$CHROOT_PATH"
+
+# Create necessary directories
+for dir in dev proc sys tmp; do
+    mkdir -p "$CHROOT_PATH/$dir"
+done
+
+# Fix resolv.conf
+log "Configuring DNS..."
+cat > "$CHROOT_PATH/etc/resolv.conf" << 'EOF'
+nameserver 8.8.8.8
+nameserver 8.8.4.4
+EOF
+
+# Set hostname
+echo "kali" > "$CHROOT_PATH/etc/hostname"
+
+log "✓ NetHunter chroot installation complete"
+log "Chroot location: $CHROOT_PATH"
+exit 0

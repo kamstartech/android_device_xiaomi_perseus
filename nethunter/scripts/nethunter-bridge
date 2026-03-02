@@ -1,0 +1,10 @@
+#!/system/bin/sh
+# NetHunter Root Bridge
+# Listens on port 30000 and provides a root shell interface
+
+PORT=30000
+ADDR=127.0.0.1
+
+# Start listener - binds incoming connections to /system/bin/sh -l
+# Toybox nc -L backgrounds each incoming connection and acts as a server
+/system/bin/nc -L -p $PORT -s $ADDR /system/bin/sh -l
