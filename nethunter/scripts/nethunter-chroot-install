@@ -1,107 +1,281 @@
 #!/system/bin/sh
 # NetHunter Chroot Installation Script
-# Extracts embedded kalifs.tar.xz from temp folder to /data/local/nhsystem
+# Handles: restore, remove, backup, findchroot, and default auto-install
+# Supports: Multi-distro via distros-lib.sh (HybridOS mode) or official Kali NetHunter paths
 
-CHROOT_PATH="/data/local/nhsystem/kali-arm64"
-# NEW LOCATION in /data/
-CHROOT_ARCHIVE="/data/local/nh_install/kalifs.tar.xz"
-LOG_FILE="/data/local/tmp/nh_chroot_install.log"
-
-# Find busybox - try busybox_nh first (NetHunter), then regular busybox
-if [ -x /system/bin/busybox_nh ]; then
-    BUSYBOX=/system/bin/busybox_nh
-elif [ -x /system/xbin/busybox_nh ]; then
-    BUSYBOX=/system/xbin/busybox_nh
-elif [ -x /system/bin/busybox ]; then
-    BUSYBOX=/system/bin/busybox
-elif [ -x /system/xbin/busybox ]; then
-    BUSYBOX=/system/xbin/busybox
+# === Load Distro Library ===
+SCRIPT_DIR=$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")
+if [ -f "${SCRIPT_DIR}/distros-lib.sh" ]; then
+    . "${SCRIPT_DIR}/distros-lib.sh"
+elif [ -f "/system/bin/distros-lib.sh" ]; then
+    . /system/bin/distros-lib.sh
 else
-    echo "ERROR: busybox not found!" >> "$LOG_FILE"
+    echo "FATAL: distros-lib.sh not found"
+    exit 1
+fi
+
+# === Parse --distro flag ===
+parse_distro_flag "$@"
+resolve_distro "${_DISTRO_ARG}"
+set -- $_REMAINING_ARGS
+
+# === Configuration (resolved by distros-lib) ===
+DEFAULT_CHROOT_PATH="$REAL_CHROOT"
+DEFAULT_ARCHIVE="/data/local/nh_install/${DISTRO_NAME}-rootfs.${DISTRO_ARCHIVE_FMT:-tar.xz}"
+INSTALL_LOG="/data/local/tmp/nh_chroot_install.log"
+
+# Find busybox (use library helper if available, fallback to manual search)
+BUSYBOX=$(find_busybox)
+if [ -z "$BUSYBOX" ]; then
+    echo "ERROR: [${DISTRO_NAME}] busybox not found!"
     exit 1
 fi
 
 log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a "$LOG_FILE"
+    dlog "$1"
 }
 
-# Check if chroot already exists and is complete
-if [ -d "$CHROOT_PATH" ] && [ -f "$CHROOT_PATH/etc/debian_version" ] && [ -f "$CHROOT_PATH/bin/bash" ]; then
-    log "Chroot already installed at $CHROOT_PATH"
-    # Cleanup archive if it's still there after a successful boot
-    if [ -f "$CHROOT_ARCHIVE" ]; then
-        rm -f "$CHROOT_ARCHIVE"
-        log "Cleaned up installation archive."
-    fi
-    exit 0
-fi
+do_restore() {
+    ARCHIVE="$1"
+    CHROOT_DIR="$2"
 
-# Check if archive exists
-if [ ! -f "$CHROOT_ARCHIVE" ]; then
-    log "Chroot archive not found at $CHROOT_ARCHIVE"
-    exit 0
-fi
-
-log "Installing NetHunter chroot from /data/ local storage..."
-
-# Create chroot directory (remove if exists but incomplete)
-if [ -d "$CHROOT_PATH" ]; then
-    log "Cleaning incomplete chroot directory..."
-    for mount in sdcard system vendor dev/pts dev proc sys; do
-        umount -l "$CHROOT_PATH/$mount" 2>/dev/null
-    done
-    rm -rf "$CHROOT_PATH"
-fi
-
-# Extract to parent directory since tarball contains kali-arm64/ folder
-EXTRACT_DIR="/data/local/nhsystem"
-mkdir -p "$EXTRACT_DIR"
-cd "$EXTRACT_DIR"
-
-# Extract chroot using busybox_nh xzcat piped to tar
-log "Extracting chroot using $BUSYBOX (this may take several minutes)..."
-log "Archive size: $(ls -lh "$CHROOT_ARCHIVE" | awk '{print $5}')"
-
-# Use xzcat | tar pattern since tar -J may not work with all busybox builds
-if $BUSYBOX xzcat "$CHROOT_ARCHIVE" 2>>"$LOG_FILE" | $BUSYBOX tar xf - 2>>"$LOG_FILE"; then
-    # Verify extraction was successful by checking for key files
-    if [ -f "$CHROOT_PATH/etc/debian_version" ] || [ -f "$CHROOT_PATH/etc/os-release" ]; then
-        log "✓ Chroot extraction complete and verified"
-        
-        # Cleanup temp archive to reclaim space
-        rm -f "$CHROOT_ARCHIVE"
-        log "✓ Cleaned up installation archive"
-        
-        # Remove the temp directory if empty
-        rmdir /data/local/nh_install 2>/dev/null
-    else
-        log "✗ Extraction completed but chroot files not found - extraction may have failed"
+    if [ -z "$ARCHIVE" ] || [ -z "$CHROOT_DIR" ]; then
+        log "Usage: restore <archive_path> <chroot_path>"
         exit 1
     fi
-else
-    log "✗ Chroot extraction failed"
-    exit 1
-fi
 
-# Set permissions
-log "Setting permissions..."
-chmod 755 "$CHROOT_PATH"
+    if [ ! -f "$ARCHIVE" ]; then
+        log "✗ Archive not found: $ARCHIVE"
+        exit 1
+    fi
 
-# Create necessary directories
-for dir in dev proc sys tmp; do
-    mkdir -p "$CHROOT_PATH/$dir"
-done
+    # Resolve to the real chroot directory
+    # In official NH mode: app sends kalifs path, real data is at kali-arm64
+    # In HybridOS mode: paths are resolved by distros-lib
+    EXTRACT_DIR=$(dirname "$CHROOT_DIR")
+    REAL_DIR="${REAL_CHROOT}"
+    mkdir -p "$EXTRACT_DIR"
 
-# Fix resolv.conf
-log "Configuring DNS..."
-cat > "$CHROOT_PATH/etc/resolv.conf" << 'EOF'
+    # Clean existing chroot (unmount first, then remove real dir)
+    if grep -qs "$CHROOT_DIR " /proc/mounts; then
+        for mount in sdcard system vendor dev/dri dev/shm dev/pts dev proc sys; do
+            umount -l "$CHROOT_DIR/$mount" 2>/dev/null
+        done
+        umount -l "$CHROOT_DIR" 2>/dev/null
+    fi
+    if [ -d "$REAL_DIR" ]; then
+        log "Cleaning existing chroot at $REAL_DIR..."
+        for mount in sdcard system vendor dev/dri dev/shm dev/pts dev proc sys; do
+            umount -l "$REAL_DIR/$mount" 2>/dev/null
+        done
+        rm -rf "$REAL_DIR"
+    fi
+
+    log "Extracting $ARCHIVE to $EXTRACT_DIR..."
+    log "Archive size: $(ls -lh "$ARCHIVE" | awk '{print $5}')"
+    cd "$EXTRACT_DIR"
+
+    # Detect compression and extract
+    case "$ARCHIVE" in
+        *.tar.xz)
+            $BUSYBOX xzcat "$ARCHIVE" 2>>"$LOG_FILE" | $BUSYBOX tar xf - 2>>"$LOG_FILE"
+            ;;
+        *.tar.gz|*.tgz)
+            $BUSYBOX zcat "$ARCHIVE" 2>>"$LOG_FILE" | $BUSYBOX tar xf - 2>>"$LOG_FILE"
+            ;;
+        *.tar)
+            $BUSYBOX tar xf "$ARCHIVE" 2>>"$LOG_FILE"
+            ;;
+        *)
+            $BUSYBOX xzcat "$ARCHIVE" 2>/dev/null | $BUSYBOX tar xf - 2>>"$LOG_FILE" || \
+            $BUSYBOX zcat "$ARCHIVE" 2>/dev/null | $BUSYBOX tar xf - 2>>"$LOG_FILE"
+            ;;
+    esac
+
+    # Find what was extracted — search for any valid rootfs directory
+    FOUND_DIR=""
+    # First check the expected distro path
+    if [ -d "$REAL_DIR" ] && { [ -f "$REAL_DIR/etc/os-release" ] || [ -f "$REAL_DIR/etc/debian_version" ]; }; then
+        FOUND_DIR="$REAL_DIR"
+    else
+        # Search for any extracted rootfs directory
+        for candidate in "$EXTRACT_DIR"/*-arm64 "$EXTRACT_DIR"/*-armhf "$EXTRACT_DIR"/*-aarch64 "$EXTRACT_DIR"/chroot "$EXTRACT_DIR"/rootfs; do
+            if [ -d "$candidate" ] && { [ -f "$candidate/etc/os-release" ] || [ -f "$candidate/etc/debian_version" ]; }; then
+                FOUND_DIR="$candidate"
+                break
+            fi
+        done
+    fi
+
+    if [ -z "$FOUND_DIR" ]; then
+        log "✗ Extraction failed — no valid chroot directory found"
+        exit 1
+    fi
+
+    log "✓ Chroot extracted to $FOUND_DIR"
+    chmod 755 "$FOUND_DIR"
+    for dir in dev proc sys tmp; do
+        mkdir -p "$FOUND_DIR/$dir"
+    done
+    # DNS
+    cat > "$FOUND_DIR/etc/resolv.conf" << 'DNSEOF'
 nameserver 8.8.8.8
 nameserver 8.8.4.4
-EOF
+DNSEOF
+    echo "${DISTRO_HOSTNAME}" > "$FOUND_DIR/etc/hostname"
 
-# Set hostname
-echo "kali" > "$CHROOT_PATH/etc/hostname"
+    log "✓ ${DISTRO_NAME} chroot installation complete"
+    log "Real chroot: $FOUND_DIR"
+    log "Service will bind-mount to $CHROOT_DIR on start"
 
-log "✓ NetHunter chroot installation complete"
-log "Chroot location: $CHROOT_PATH"
-exit 0
+    # Ensure the mount point directory exists for nethunter-service
+    [ ! -d "$CHROOT_DIR" ] && mkdir -p "$CHROOT_DIR"
+
+    exit 0
+}
+
+do_remove() {
+    CHROOT_DIR="$1"
+    if [ -z "$CHROOT_DIR" ]; then
+        log "Usage: remove <chroot_path>"
+        exit 1
+    fi
+
+    EXTRACT_DIR=$(dirname "$CHROOT_DIR")
+    REAL_DIR="${REAL_CHROOT}"
+
+    # Unmount the mount point but keep the directory
+    if grep -qs "$CHROOT_DIR " /proc/mounts; then
+        log "Unmounting bind mount at $CHROOT_DIR..."
+        for mount in sdcard system vendor dev/dri dev/shm dev/pts dev proc sys; do
+            umount -l "$CHROOT_DIR/$mount" 2>/dev/null
+        done
+        umount -l "$CHROOT_DIR" 2>/dev/null
+    fi
+
+    # Remove the real chroot directory, not the mount point
+    if [ -d "$REAL_DIR" ]; then
+        log "Removing real chroot at $REAL_DIR..."
+        for mount in sdcard system vendor dev/dri dev/shm dev/pts dev proc sys; do
+            umount -l "$REAL_DIR/$mount" 2>/dev/null
+        done
+        rm -rf "$REAL_DIR"
+    fi
+
+    log "✓ Chroot removed"
+    exit 0
+}
+
+do_backup() {
+    BACKUP_PATH="$1"
+    CHROOT_DIR="$2"
+    if [ -z "$BACKUP_PATH" ] || [ -z "$CHROOT_DIR" ]; then
+        log "Usage: backup <output_path> <chroot_path>"
+        exit 1
+    fi
+
+    # Resolve to real chroot dir
+    EXTRACT_DIR=$(dirname "$CHROOT_DIR")
+    if [ -d "$REAL_CHROOT" ]; then
+        CHROOT_DIR="$REAL_CHROOT"
+    fi
+
+    if [ ! -d "$CHROOT_DIR" ]; then
+        log "✗ Chroot not found at $CHROOT_DIR"
+        exit 1
+    fi
+
+    log "Backing up $CHROOT_DIR to $BACKUP_PATH..."
+    BACKUP_DIR=$(dirname "$BACKUP_PATH")
+    mkdir -p "$BACKUP_DIR"
+
+    cd "$(dirname "$CHROOT_DIR")"
+    FOLDER_NAME=$(basename "$CHROOT_DIR")
+
+    if $BUSYBOX tar cf - "$FOLDER_NAME" --exclude='dev/*' --exclude='proc/*' --exclude='sys/*' 2>>"$LOG_FILE" | \
+       $BUSYBOX xz -c > "$BACKUP_PATH" 2>>"$LOG_FILE"; then
+        log "✓ Backup complete: $BACKUP_PATH"
+        ls -lh "$BACKUP_PATH"
+        exit 0
+    else
+        log "✗ Backup failed"
+        rm -f "$BACKUP_PATH"
+        exit 1
+    fi
+}
+
+do_findchroot() {
+    # Search for valid chroot directories in both official NH and HybridOS locations
+    local search_dirs=""
+    if [ "$DISTRO_MODE" = "hybridos" ]; then
+        search_dirs="${HYBRIDOS_BASE} ${HYBRIDOS_MOUNT}"
+    else
+        search_dirs="${OFFICIAL_NH_BASE}"
+    fi
+
+    for base in $search_dirs; do
+        for dir in "$base"/*; do
+            if [ -d "$dir" ] && { [ -f "$dir/etc/os-release" ] || [ -f "$dir/etc/debian_version" ]; }; then
+                echo "$dir"
+            fi
+        done
+    done
+    exit 0
+}
+
+do_auto_install() {
+    # Default auto-install: extract from archive path (used by init/boot)
+    CHROOT_PATH="$DEFAULT_CHROOT_PATH"
+    CHROOT_ARCHIVE="$DEFAULT_ARCHIVE"
+    local shell_name=$(basename "${DISTRO_SHELL:-/bin/bash}")
+
+    if [ -d "$CHROOT_PATH" ] && [ -f "$CHROOT_PATH/etc/os-release" ] && [ -f "$CHROOT_PATH/bin/$shell_name" ]; then
+        log "${DISTRO_NAME} chroot already installed at $CHROOT_PATH"
+        [ -f "$CHROOT_ARCHIVE" ] && rm -f "$CHROOT_ARCHIVE" && log "Cleaned up archive."
+        exit 0
+    fi
+
+    if [ ! -f "$CHROOT_ARCHIVE" ]; then
+        log "${DISTRO_NAME} chroot archive not found at $CHROOT_ARCHIVE"
+        exit 0
+    fi
+
+    do_restore "$CHROOT_ARCHIVE" "$CHROOT_PATH"
+}
+
+# Parse arguments
+# App calls: nethunter-chroot-install -c "restore <archive> <chroot>"
+#             nethunter-chroot-install -c "remove <chroot>"
+#             nethunter-chroot-install -c "backup <output> <chroot>"
+#             nethunter-chroot-install -c "findchroot"
+# Boot calls: nethunter-chroot-install (no args)
+
+if [ "$1" = "-c" ]; then
+    # Parse the command string
+    CMD=$(echo "$2" | awk '{print $1}')
+    ARG1=$(echo "$2" | awk '{print $2}')
+    ARG2=$(echo "$2" | awk '{print $3}')
+
+    case "$CMD" in
+        restore)
+            do_restore "$ARG1" "$ARG2"
+            ;;
+        remove)
+            do_remove "$ARG1"
+            ;;
+        backup)
+            do_backup "$ARG1" "$ARG2"
+            ;;
+        findchroot)
+            do_findchroot
+            ;;
+        *)
+            log "Unknown command: $CMD"
+            echo "Usage: $0 -c \"<restore|remove|backup|findchroot> [args...]\""
+            exit 1
+            ;;
+    esac
+else
+    # No args — auto-install from default archive
+    do_auto_install
+fi

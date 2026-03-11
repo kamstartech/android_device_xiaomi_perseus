@@ -1,0 +1,39 @@
+// Copyright (C) 2025 The LineageOS Project
+// Perseus NetHunter Recovery UI Extension
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+// Device-specific recovery UI library
+// This is used via TARGET_RECOVERY_UI_LIB soong config
+cc_library_static {
+    name: "librecovery_ui_perseus",
+    recovery: true,
+
+    srcs: [
+        "recovery_main.cpp",
+    ],
+
+    include_dirs: [
+        "bootable/recovery",
+    ],
+
+    // Use whole_static_libs for libnethunter_recovery so symbols are exported
+    // when this library is used via whole_static_libs in librecovery_ui_ext
+    whole_static_libs: [
+        "libnethunter_recovery",
+    ],
+
+    static_libs: [
+        "librecovery_ui",
+        "libminui",
+    ],
+
+    shared_libs: [
+        "libbase",
+        "liblog",
+        "libpng",
+        "libz",
+    ],
+}

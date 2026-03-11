@@ -1,0 +1,19 @@
+// Boot Selector - Static C binary for Android/Ubuntu dual boot
+// Replaces /init as PID 1, chains to /init.real for Android boot
+// Binary installs to ramdisk/system/bin, then repack_boot.sh moves it to root
+
+cc_binary {
+    name: "init.boot_selector",
+    srcs: ["init_selector.c"],
+    static_executable: true,
+    static_libs: ["libc"],
+
+    // Build for ramdisk
+    ramdisk: true,
+
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-Wno-unused-parameter",
+    ],
+}

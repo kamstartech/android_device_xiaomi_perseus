@@ -6,6 +6,9 @@
 
 $(call inherit-product, device/xiaomi/perseus/device.mk)
 
+# Inherit NetHunter configuration (safe version)
+$(call inherit-product-if-exists, device/xiaomi/perseus/nethunter/nethunter.mk)
+
 # Inherit some common Lineage stuff.
 $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
 
@@ -21,3 +24,6 @@ PRODUCT_BUILD_PROP_OVERRIDES += \
     BuildFingerprint=Xiaomi/perseus/perseus:10/QKQ1.190828.002/V11.0.3.0.QEEMIXM:user/release-keys
 
 PRODUCT_GMS_CLIENTID_BASE := android-xiaomi
+
+# Perseus doesn't have UWB hardware - allow missing ranging package
+ALLOW_MISSING_DEPENDENCIES := true

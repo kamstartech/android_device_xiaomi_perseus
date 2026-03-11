@@ -1,0 +1,14 @@
+# NetHunter Property Contexts
+# Define security contexts for NetHunter properties
+
+# NetHunter boot mode (set by init, read by all)
+nethunter.boot_mode        u:object_r:system_prop:s0
+
+# NetHunter runtime properties (set by init services)
+nethunter.                 u:object_r:system_prop:s0
+
+# NetHunter read-only properties
+ro.nethunter.              u:object_r:default_prop:s0
+
+# Root access control
+persist.sys.root_access    u:object_r:system_prop:s0

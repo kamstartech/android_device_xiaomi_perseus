@@ -1,0 +1,10 @@
+android_app_import {
+    name: "PhoshApp",
+    apk: "prebuilt/PhoshApp.apk",
+    certificate: "platform",
+    privileged: true,
+    dex_preopt: {
+        enabled: false,
+    },
+    presigned: false,
+}

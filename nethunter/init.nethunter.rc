@@ -1,57 +1,77 @@
-# NetHunter Dual Boot Mode
-# Uses persist.debug.nethunter.boot_mode property (survives reboot, shell-settable)
-# Default (unset or "android"): normal Android boot
-# "linux": stops Android UI, starts nethunter chroot with Phosh
-#
-# Switch modes:
-#   setprop persist.debug.nethunter.boot_mode linux && reboot
-#   setprop persist.debug.nethunter.boot_mode android && reboot
+# Kali NetHunter Init Script - Simplified with Proper Service Chaining
+# Services are chained to avoid race conditions
+
+on early-init
+    setprop persist.nethunter.mode normal
+    setprop nethunter.su.path "/system/bin/nethunter/su"
+    setprop persist.nethunter.boot_kali 0
 
 on post-fs-data
+    # Create directories
     mkdir /data/local/nhsystem 0755 root root
     mkdir /data/local/nhsystem/sbin 0755 root root
     mkdir /data/local/tmp 0771 shell shell
-    # Check for recovery boot flag (set by recovery's "Boot Kali Linux" option)
-    start nethunter-bootflag
+    mkdir /data/adb 0700 root root
+    mkdir /data/adb/.nh 0755 root root
+    
+    # Mount TMPFS for SUID support
+    mount tmpfs tmpfs /data/local/nhsystem/sbin mode=0755,uid=0,gid=0
+    
+    # Bind mount vendor modules
+    mount none /vendor/lib/modules /system/modules bind
+    
+    # Initialize mode system
+    mkdir /data/local/.nh-real 0755 root root
+    
+    # Legacy su symlink
+    exec - root root -- /vendor/bin/sh -c "rm -f /data/local/nhsystem/sbin/su; ln -sf /system/bin/nethunter/su /data/local/nhsystem/sbin/su"
 
 on boot
     write /proc/sys/net/ipv4/ip_forward 1
     write /proc/sys/net/ipv6/conf/all/forwarding 1
 
-# === Linux Mode ===
-# Property trigger fires when persist prop is loaded (before services start)
-# Stops Android UI services, keeps HALs and adbd running
-on property:persist.debug.nethunter.boot_mode=linux
-    stop zygote
-    stop zygote_secondary
-    stop surfaceflinger
-    stop bootanim
-    class_stop main
-    class_stop late_start
-    start adbd
+# === NetHunter Services ===
+
+# Step 1: Root Bridge (The "Server")
+# This provides root access to the rest of the system via port 30000
+service nethunter-bridge /system/bin/nethunter-bridge
+    class late_start
+    user root
+    group root
+    seclabel u:r:init:s0
+
+# Step 2: Initializer (The "Client")
+# This tells the bridge to start the chroot, mounts, and namespace
+service nethunter-initializer /system/bin/sh -c "sleep 5; /system/bin/nethunter-starter auto-boot"
+    class late_start
+    user shell
+    group shell
+    oneshot
+    disabled
+
+# === Triggers ===
+
+on property:sys.boot_completed=1
     start nethunter-bridge
     start nethunter-initializer
 
-# === Services ===
+# Status property triggers (for UI/NetHunter App)
+on property:nethunter.chroot.mounted=true
+    setprop nethunter.status "Chroot Active"
 
-# Checks for recovery boot flag and triggers Linux mode
-service nethunter-bootflag /system/bin/sh -c "if [ -f /data/unencrypted/kali_boot ]; then rm /data/unencrypted/kali_boot && setprop persist.debug.nethunter.boot_mode linux; fi"
-    user root
-    group root
-    oneshot
-    disabled
-    seclabel u:r:init:s0
+on property:nethunter.chroot.mounted=false
+    setprop nethunter.status "Chroot Inactive"
 
-service nethunter-bridge /system/bin/nethunter-bridge
-    user root
-    group root
-    oneshot
-    disabled
-    seclabel u:r:init:s0
+on property:nethunter.chroot.installed=false
+    setprop nethunter.status "Chroot Not Installed"
 
-service nethunter-initializer /system/bin/sh /system/bin/nethunter-initializer
-    user root
-    group root
-    oneshot
-    disabled
-    seclabel u:r:init:s0
+# === Status Property Triggers ===
+
+on property:nethunter.chroot.mounted=true
+    setprop nethunter.status "Chroot Active"
+
+on property:nethunter.chroot.mounted=false
+    setprop nethunter.status "Chroot Inactive"
+
+on property:nethunter.chroot.installed=false
+    setprop nethunter.status "Chroot Not Installed"

@@ -1,0 +1,18 @@
+# NetHunter File Contexts
+# Define security contexts for NetHunter files
+
+# NetHunter scripts in /system/bin/ (moved from vendor for init:s0 access)
+/system/bin/nethunter-bridge          u:object_r:shell_exec:s0
+/system/bin/nethunter-service         u:object_r:shell_exec:s0
+/system/bin/nethunter-starter         u:object_r:shell_exec:s0
+/system/bin/nethunter-chroot-install  u:object_r:shell_exec:s0
+/system/bin/nethunter                 u:object_r:shell_exec:s0
+/system/bin/nethunter-ssh             u:object_r:shell_exec:s0
+/system/bin/nethunter-mode-check      u:object_r:shell_exec:s0
+
+# NetHunter data directories
+/data/local/nhsystem(/.*)?            u:object_r:shell_data_file:s0
+/data/local/tmp/nethunter.*           u:object_r:shell_data_file:s0
+
+# Cache boot mode flag
+/cache/nethunter(/.*)?                u:object_r:cache_file:s0

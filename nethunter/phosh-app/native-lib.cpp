@@ -8,101 +8,133 @@
 #include <sys/stat.h>
 #include <cerrno>
 #include <csignal>
-#include <thread>
 #include <atomic>
 #include <android/log.h>
-#include <android/native_window.h>
-#include <android/native_window_jni.h>
 
 #define LOG_TAG "Phosh"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 #define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 
-#define UI_SOCKET_PATH    "/dev/socket/nethunter_ui.sock"
+// Control socket for signaling the chroot-side display daemon (phoc-bridge)
+// to show/hide the SurfaceFlinger surface.
+// Protocol: single-byte commands over SOCK_DGRAM (fire-and-forget).
+//   CMD_SHOW  = 0x01 — set SF surface alpha=1.0, resume rendering
+//   CMD_HIDE  = 0x02 — set SF surface alpha=0.0, pause rendering
+//   CMD_QUIT  = 0xFF — destroy SF surface and exit
+#define CTL_SOCKET_PATH "/dev/socket/nethunter_display_ctl.sock"
+
+// Input socket for touch event forwarding to nethunter-input daemon.
+// Protocol: int32_t[4] = {action, pointer_id, x, y}
 #define INPUT_SOCKET_PATH "/dev/socket/nethunter_input.sock"
 
-static std::atomic<bool> rendering(false);
+static const uint8_t CMD_SHOW = 0x01;
+static const uint8_t CMD_HIDE = 0x02;
+static const uint8_t CMD_QUIT = 0xFF;
+
+static int ctl_fd = -1;
 static int input_fd = -1;
-static std::thread render_thread;
-static ANativeWindow *active_window = nullptr;
 
-static void render_loop() {
-    LOGD("Starting socket listener at %s", UI_SOCKET_PATH);
+/**
+ * Connect to the display control socket (DGRAM, fire-and-forget).
+ * The chroot-side phoc-bridge daemon creates and listens on this socket.
+ */
+static bool ensure_ctl_connected() {
+    if (ctl_fd >= 0) return true;
 
-    unlink(UI_SOCKET_PATH);
-    int server_fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    if (server_fd < 0) return;
+    ctl_fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+    if (ctl_fd < 0) {
+        LOGE("Cannot create control socket: %s", strerror(errno));
+        return false;
+    }
 
     struct sockaddr_un addr;
     memset(&addr, 0, sizeof(addr));
     addr.sun_family = AF_UNIX;
-    strncpy(addr.sun_path, UI_SOCKET_PATH, sizeof(addr.sun_path) - 1);
+    strncpy(addr.sun_path, CTL_SOCKET_PATH, sizeof(addr.sun_path) - 1);
 
-    if (bind(server_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        close(server_fd);
-        return;
+    if (connect(ctl_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        LOGD("Control socket not yet available: %s", strerror(errno));
+        close(ctl_fd);
+        ctl_fd = -1;
+        return false;
     }
 
-    chmod(UI_SOCKET_PATH, 0666);
-    listen(server_fd, 1);
+    LOGI("Connected to display control socket");
+    return true;
+}
 
-    int width = 1080;
-    int height = 2340;
-    size_t line_size = width * 4;
-    uint8_t *frame_data = (uint8_t *)malloc(line_size * height);
+/**
+ * Send a command to the chroot display daemon.
+ * Silently fails if the socket is not connected (chroot not running).
+ */
+static void send_ctl_command(uint8_t cmd) {
+    if (!ensure_ctl_connected()) return;
 
-    while (rendering) {
-        int client_fd = accept(server_fd, nullptr, nullptr);
-        if (client_fd < 0) continue;
-
-        while (rendering) {
-            size_t total_read = 0;
-            while (total_read < line_size * height) {
-                ssize_t n = read(client_fd, frame_data + total_read,
-                                 (line_size * height) - total_read);
-                if (n <= 0) break;
-                total_read += n;
-            }
-            if (total_read < line_size * height) break;
-
-            ANativeWindow_Buffer window_buffer;
-            if (ANativeWindow_lock(active_window, &window_buffer, nullptr) == 0) {
-                uint8_t *src = frame_data;
-                uint8_t *dst = (uint8_t *)window_buffer.bits;
-                for (int y = 0; y < height; y++) {
-                    memcpy(dst, src, line_size);
-                    src += line_size;
-                    dst += window_buffer.stride * 4;
-                }
-                ANativeWindow_unlockAndPost(active_window);
-            }
-        }
-        close(client_fd);
+    if (send(ctl_fd, &cmd, 1, MSG_NOSIGNAL) < 0) {
+        LOGD("Control send failed: %s", strerror(errno));
+        close(ctl_fd);
+        ctl_fd = -1;
     }
-    free(frame_data);
-    close(server_fd);
+}
+
+/**
+ * Connect to the nethunter-input daemon for touch event forwarding.
+ * Uses SOCK_STREAM (reliable, ordered delivery).
+ */
+static bool ensure_input_connected() {
+    if (input_fd >= 0) return true;
+
+    input_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (input_fd < 0) return false;
+
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    strncpy(addr.sun_path, INPUT_SOCKET_PATH, sizeof(addr.sun_path) - 1);
+
+    if (connect(input_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        close(input_fd);
+        input_fd = -1;
+        return false;
+    }
+
+    LOGI("Connected to input socket");
+    return true;
 }
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_nethunter_phosh_PhoshDisplayActivity_nativeStartRenderer(
-        JNIEnv *env, jobject, jobject surface) {
-    if (rendering) return;
-    active_window = ANativeWindow_fromSurface(env, surface);
-    if (!active_window) return;
-    ANativeWindow_setBuffersGeometry(active_window, 1080, 2340, WINDOW_FORMAT_RGBA_8888);
-    rendering = true;
-    render_thread = std::thread(render_loop);
+Java_com_nethunter_phosh_PhoshDisplayActivity_nativeInit(JNIEnv *, jobject) {
+    LOGI("PhoshDisplayActivity native init");
+    // Pre-connect to sockets (will retry on first use if not available yet)
+    ensure_ctl_connected();
+    ensure_input_connected();
 }
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_nethunter_phosh_PhoshDisplayActivity_nativeStopRenderer(JNIEnv *, jobject) {
-    rendering = false;
-    if (render_thread.joinable()) render_thread.detach();
-    if (active_window) {
-        ANativeWindow_release(active_window);
-        active_window = nullptr;
+Java_com_nethunter_phosh_PhoshDisplayActivity_nativeShowSurface(JNIEnv *, jobject) {
+    LOGI("Showing SF surface");
+    send_ctl_command(CMD_SHOW);
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_nethunter_phosh_PhoshDisplayActivity_nativeHideSurface(JNIEnv *, jobject) {
+    LOGI("Hiding SF surface");
+    send_ctl_command(CMD_HIDE);
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_nethunter_phosh_PhoshDisplayActivity_nativeDestroy(JNIEnv *, jobject) {
+    LOGI("PhoshDisplayActivity native destroy");
+    send_ctl_command(CMD_QUIT);
+
+    if (ctl_fd >= 0) {
+        close(ctl_fd);
+        ctl_fd = -1;
     }
     if (input_fd >= 0) {
         close(input_fd);
@@ -113,24 +145,10 @@ Java_com_nethunter_phosh_PhoshDisplayActivity_nativeStopRenderer(JNIEnv *, jobje
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_nethunter_phosh_PhoshDisplayActivity_nativeSendTouchEvent(
-        JNIEnv *, jobject, jint action, jint x, jint y) {
-    if (input_fd < 0) {
-        input_fd = socket(AF_UNIX, SOCK_STREAM, 0);
-        if (input_fd < 0) return;
+        JNIEnv *, jobject, jint action, jint pointerId, jint x, jint y) {
+    if (!ensure_input_connected()) return;
 
-        struct sockaddr_un addr;
-        memset(&addr, 0, sizeof(addr));
-        addr.sun_family = AF_UNIX;
-        strncpy(addr.sun_path, INPUT_SOCKET_PATH, sizeof(addr.sun_path) - 1);
-
-        if (connect(input_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-            close(input_fd);
-            input_fd = -1;
-            return;
-        }
-    }
-
-    int32_t packet[3] = {action, x, y};
+    int32_t packet[4] = {action, pointerId, x, y};
     if (send(input_fd, packet, sizeof(packet), MSG_NOSIGNAL) < 0) {
         close(input_fd);
         input_fd = -1;

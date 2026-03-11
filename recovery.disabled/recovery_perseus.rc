@@ -1,0 +1,133 @@
+# Copyright (C) 2025 Custom Recovery Project
+# Copyright (C) 2019-2025 The LineageOS Project
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+on init
+    # Set up recovery environment
+    export ANDROID_ROOT /system
+    export ANDROID_DATA /data
+    export EXTERNAL_STORAGE /sdcard
+    
+    # Create mount points
+    mkdir /system
+    mkdir /data
+    mkdir /cache
+    mkdir /recovery
+    mkdir /sdcard
+    mkdir /external_sd
+    mkdir /usb-otg
+    mkdir /tmp
+    
+    # Create TWRP directories
+    mkdir /data/media 0770 media_rw media_rw
+    mkdir /data/media/0 0770 media_rw media_rw
+    mkdir /data/media/0/TWRP 0770 media_rw media_rw
+    mkdir /data/media/0/TWRP/BACKUPS 0770 media_rw media_rw
+    mkdir /data/media/0/TWRP/LOGS 0770 media_rw media_rw
+    mkdir /data/media/0/TWRP/SCRIPTS 0770 media_rw media_rw
+    mkdir /data/media/0/TWRP/theme 0770 media_rw media_rw
+    
+    # Create MultiROM directories
+    mkdir /data/media/0/multirom 0770 media_rw media_rw
+    mkdir /data/media/0/multirom/roms 0770 media_rw media_rw
+    mkdir /data/media/0/multirom/backups 0770 media_rw media_rw
+    mkdir /data/media/0/multirom/themes 0770 media_rw media_rw
+    mkdir /data/media/0/multirom/logs 0770 media_rw media_rw
+    
+    # Set permissions for recovery
+    chmod 0755 /system/recovery-resource-res/images
+    chmod 0755 /system/recovery-resource-res/fonts
+    
+    # Set up display brightness
+    write /sys/class/backlight/panel0-backlight/brightness 80
+    
+    # Set up USB configuration
+    setprop sys.usb.configfs 1
+    setprop sys.usb.config adb
+
+on property:ro.boot.usbcontroller=*
+    setprop sys.usb.controller ${ro.boot.usbcontroller}
+    wait /sys/bus/platform/devices/${ro.boot.usb.dwc3_msm:-a600000.ssusb}/mode
+    write /sys/bus/platform/devices/${ro.boot.usb.dwc3_msm:-a600000.ssusb}/mode peripheral
+    wait /sys/class/udc/${ro.boot.usbcontroller} 1
+
+on fs
+    # Wait for block devices
+    wait /dev/block/platform/soc/${ro.boot.bootdevice}
+    symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
+    
+    # Set up device mapper
+    start vold
+    
+    # Mount essential partitions
+    mount ext4 /dev/block/bootdevice/by-name/cache /cache nosuid nodev noatime
+    
+    # Set up encryption support
+    start qseecomd
+
+on post-fs
+    # Set up file permissions
+    chown system system /sys/class/backlight/panel0-backlight/brightness
+    chmod 0664 /sys/class/backlight/panel0-backlight/brightness
+    
+    chown system system /sys/class/timed_output/vibrator/enable
+    chmod 0664 /sys/class/timed_output/vibrator/enable
+    
+    chown system system /sys/devices/virtual/thermal/thermal_zone0/temp
+    chmod 0444 /sys/devices/virtual/thermal/thermal_zone0/temp
+    
+    # Set up battery monitoring
+    chown system system /sys/class/power_supply/battery/capacity
+    chown system system /sys/class/power_supply/battery/status
+    chown system system /sys/class/power_supply/battery/temp
+    chmod 0444 /sys/class/power_supply/battery/capacity
+    chmod 0444 /sys/class/power_supply/battery/status
+    chmod 0444 /sys/class/power_supply/battery/temp
+
+on boot
+    # Start essential services
+    start recovery
+    start adbd
+    
+    # Set up ADB
+    setprop service.adb.root 1
+    setprop ro.adb.secure 0
+    setprop ro.debuggable 1
+
+service recovery /system/bin/recovery
+    user root
+    group root
+    seclabel u:r:recovery:s0
+
+service adbd /system/bin/adbd --root_seclabel=u:r:su:s0 --device_banner=recovery
+    disabled
+    socket adbd stream 660 system system
+    seclabel u:r:adbd:s0
+
+service qseecomd /vendor/bin/qseecomd
+    class core
+    user root
+    group root
+    seclabel u:r:tee:s0
+
+service vold /system/bin/vold --blkid_context=u:r:blkid:s0 --blkid_untrusted_context=u:r:blkid_untrusted:s0 --fsck_context=u:r:fsck:s0 --fsck_untrusted_context=u:r:fsck_untrusted:s0
+    class core
+    ioprio be 2
+    writepid /dev/cpuset/foreground/tasks
+    shutdown critical
+    seclabel u:r:vold:s0
+
+on property:sys.boot_completed=1
+    # Recovery boot completed
+    setprop recovery.boot_completed 1

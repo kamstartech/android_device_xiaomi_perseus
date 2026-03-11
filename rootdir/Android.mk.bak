@@ -1,0 +1,33 @@
+LOCAL_PATH := $(call my-dir)
+
+# 1. Boot Selector Binary (Static C)
+include $(CLEAR_VARS)
+LOCAL_MODULE := init.boot_selector
+LOCAL_SRC_FILES := init_selector.c
+LOCAL_MODULE_TAGS := optional
+LOCAL_MODULE_CLASS := EXECUTABLES
+# Install to root (/) of ramdisk
+LOCAL_MODULE_PATH := $(TARGET_ROOT_OUT)
+LOCAL_FORCE_STATIC_EXECUTABLE := true
+LOCAL_STATIC_LIBRARIES := libc
+include $(BUILD_EXECUTABLE)
+
+# 2. Static Shell (Busybox renamed to sh)
+include $(CLEAR_VARS)
+LOCAL_MODULE := ramdisk_sh
+# Busybox prebuilt binary from recovery
+LOCAL_SRC_FILES := $(TOPDIR)device/xiaomi/perseus/recovery/root/sbin/busybox
+LOCAL_MODULE_TAGS := optional
+LOCAL_MODULE_CLASS := EXECUTABLES
+LOCAL_MODULE_PATH := $(TARGET_ROOT_OUT)/sbin
+LOCAL_MODULE_STEM := sh
+include $(BUILD_PREBUILT)
+
+# 3. Switch Script
+include $(CLEAR_VARS)
+LOCAL_MODULE := switch_to_ubuntu.sh
+LOCAL_SRC_FILES := switch_to_ubuntu.sh
+LOCAL_MODULE_TAGS := optional
+LOCAL_MODULE_CLASS := EXECUTABLES
+LOCAL_MODULE_PATH := $(TARGET_ROOT_OUT)/sbin
+include $(BUILD_PREBUILT)

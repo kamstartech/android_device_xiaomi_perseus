@@ -1,4 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Phosh</string>
+    <string name="app_name">NetHunter</string>
+
+    <!-- Header -->
+    <string name="header_title">HybridOS</string>
+    <string name="header_subtitle">Mobile Linux Platform</string>
+
+    <!-- Status Dashboard -->
+    <string name="status_title">System Status</string>
+    <string name="status_chroot_installed">Chroot Installed</string>
+    <string name="status_chroot_mounted">Chroot Mounted</string>
+    <string name="status_namespace_running">Namespace Running</string>
+    <string name="status_boot_mode">Boot Mode</string>
+    <string name="status_version">Chroot Version</string>
+    <string name="status_disk_space">Disk Space</string>
+    <string name="status_yes">Yes</string>
+    <string name="status_no">No</string>
+    <string name="status_unknown">Unknown</string>
+    <string name="status_android">Android</string>
+    <string name="status_linux">Linux</string>
+
+    <!-- Setup -->
+    <string name="setup_title">Chroot Setup</string>
+    <string name="setup_not_installed">Kali chroot is not installed.</string>
+    <string name="setup_installed">Kali chroot is installed and ready.</string>
+    <string name="setup_select_type">Select chroot type:</string>
+    <string name="setup_type_minimal">Minimal (~300MB)</string>
+    <string name="setup_type_nano">Nano (~800MB)</string>
+    <string name="setup_type_full">Full (~2.5GB)</string>
+    <string name="setup_download">Download</string>
+    <string name="setup_install">Install</string>
+    <string name="setup_downloading">Downloading…</string>
+    <string name="setup_extracting">Extracting…</string>
+    <string name="setup_complete">Setup complete!</string>
+    <string name="setup_failed">Setup failed: %s</string>
+    <string name="setup_delete">Delete Chroot</string>
+    <string name="setup_delete_confirm">Delete the Kali chroot? This cannot be undone.</string>
+
+    <!-- Namespace Controls -->
+    <string name="namespace_title">Linux Namespace</string>
+    <string name="namespace_start">Start</string>
+    <string name="namespace_stop">Stop</string>
+    <string name="namespace_launch">Launch Desktop</string>
+    <string name="namespace_launch_short">Launch</string>
+    <string name="namespace_starting">Starting…</string>
+    <string name="namespace_stopping">Stopping…</string>
+    <string name="namespace_running">● Running</string>
+    <string name="namespace_stopped">○ Stopped</string>
+
+    <!-- Landing Page -->
+    <string name="add_distro">Add Distribution</string>
+    <string name="add_first_distro">Add Your First Distro</string>
+    <string name="empty_state_title">No Distros Installed</string>
+    <string name="empty_state_message">Tap the + button to download and install a Linux distribution.</string>
+    <string name="add_distro_title">Add Distribution</string>
+    <string name="add_distro_message">Select a distribution to install:</string>
+
+    <!-- Card Overflow Menu -->
+    <string name="menu_reinject_hybris">Re-inject Hybris Libraries</string>
+    <string name="menu_delete_chroot">Delete Chroot</string>
+    <string name="reinject_hybris_title">Re-inject Hybris?</string>
+    <string name="reinject_hybris_message">Force re-inject libhybris libraries into %s? This overwrites existing hybris files in the chroot.</string>
+    <string name="delete_distro_message">Delete %s chroot? This cannot be undone.</string>
+
+    <!-- Operations -->
+    <string name="operation_installing">Installing %s</string>
+    <string name="operation_deleting">Deleting %s</string>
+    <string name="operation_hybris">Injecting Hybris into %s</string>
+
+    <!-- General -->
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="force_reinject">Re-inject</string>
 </resources>

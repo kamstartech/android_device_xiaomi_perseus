@@ -1,0 +1,41 @@
+# TWRP fstab for Perseus (Mi MIX 3) - Android 14
+# <mount_point>  <fstype>  <device>                                <flags>
+
+# Boot partitions
+/boot          emmc   /dev/block/bootdevice/by-name/boot          flags=slotselect;display="Boot";backup=1;flashimg=1
+/dtbo          emmc   /dev/block/bootdevice/by-name/dtbo          flags=slotselect;display="DTBO";backup=1;flashimg=1
+/vbmeta        emmc   /dev/block/bootdevice/by-name/vbmeta        flags=slotselect;display="VBMeta";backup=1;flashimg=1
+/vbmeta_system emmc   /dev/block/bootdevice/by-name/vbmeta_system flags=slotselect;display="VBMeta_System";flashimg=1;backup=1
+
+# Dynamic/Logical partitions (Android 14)
+/system        ext4   /dev/block/mapper/system                    flags=slotselect;display="System";logical
+/vendor        ext4   /dev/block/mapper/vendor                    flags=slotselect;display="Vendor";logical
+/product       ext4   /dev/block/mapper/product                   flags=slotselect;display="Product";logical
+/system_ext    ext4   /dev/block/mapper/system_ext                flags=slotselect;display="System_Ext";logical
+/odm           ext4   /dev/block/mapper/odm                       flags=slotselect;display="ODM";logical
+
+# Data partition with FBE encryption
+/data          ext4   /dev/block/bootdevice/by-name/userdata      flags=fileencryption=ice:aes-256-cts;keydirectory=/metadata/vold/metadata_encryption
+
+# Metadata partition (REQUIRED for Android 14)
+/metadata      ext4   /dev/block/bootdevice/by-name/metadata      flags=display="Metadata";backup=1;wrappedkey
+
+# Other partitions
+/cache         ext4   /dev/block/bootdevice/by-name/cache         flags=display="Cache"
+/persist       ext4   /dev/block/bootdevice/by-name/persist       flags=display="Persist";backup=1
+/firmware      vfat   /dev/block/bootdevice/by-name/modem         flags=slotselect;display="Firmware";mounttodecrypt;fsflags=ro
+/misc          emmc   /dev/block/bootdevice/by-name/misc          flags=display="Misc"
+
+# Modem partitions
+/modem         emmc   /dev/block/bootdevice/by-name/modem         flags=slotselect;backup=1;display="Modem"
+/bluetooth     emmc   /dev/block/bootdevice/by-name/bluetooth     flags=slotselect;backup=1;subpartitionof=/modem
+/dsp           emmc   /dev/block/bootdevice/by-name/dsp           flags=slotselect;backup=1;subpartitionof=/modem
+
+# EFS/IMEI partitions
+/efs1          emmc   /dev/block/bootdevice/by-name/modemst1      flags=backup=1;display=EFS
+/efs2          emmc   /dev/block/bootdevice/by-name/modemst2      flags=backup=1;subpartitionof=/efs1
+/efsc          emmc   /dev/block/bootdevice/by-name/fsc           flags=backup=1;subpartitionof=/efs1
+/efsg          emmc   /dev/block/bootdevice/by-name/fsg           flags=backup=1;subpartitionof=/efs1
+
+# Removable storage
+/usb_otg       auto   /dev/block/sdg1  /dev/block/sdg             flags=storage;wipeingui;removable;display="USB-OTG"

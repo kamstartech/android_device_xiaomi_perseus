@@ -15,6 +15,13 @@ $(call inherit-product, vendor/xiaomi/perseus/perseus-vendor.mk)
 TARGET_SCREEN_HEIGHT := 2340
 TARGET_SCREEN_WIDTH := 1080
 
+# Screen density
+PRODUCT_AAPT_CONFIG := normal
+PRODUCT_AAPT_PREF_CONFIG := xxhdpi
+
+# Inherit from sdm845-common (sets LOCAL_PATH)
+$(call inherit-product, device/xiaomi/sdm845-common/sdm845.mk)
+
 # Overlays
 DEVICE_PACKAGE_OVERLAYS += \
     $(LOCAL_PATH)/overlay \
@@ -25,6 +32,8 @@ PRODUCT_ENFORCE_RRO_EXCLUDED_OVERLAYS += \
 
 # Permissions
 PRODUCT_COPY_FILES += \
+    device/xiaomi/perseus/recovery/root/sbin/busybox:$(TARGET_COPY_OUT_RECOVERY)/root/sbin/busybox \
+    $(LOCAL_PATH)/recovery/root/sbin/kali_switch.sh:$(TARGET_COPY_OUT_RECOVERY)/root/sbin/kali_switch.sh \
     frameworks/native/data/etc/android.hardware.nfc.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.xml \
     frameworks/native/data/etc/android.hardware.nfc.hce.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hce.xml \
     frameworks/native/data/etc/android.hardware.nfc.hcef.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hcef.xml \
@@ -33,12 +42,24 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/com.android.nfc_extras.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/com.android.nfc_extras.xml \
     frameworks/native/data/etc/com.nxp.mifare.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/com.nxp.mifare.xml
 
-# Screen density
-PRODUCT_AAPT_CONFIG := normal
-PRODUCT_AAPT_PREF_CONFIG := xxhdpi
+# NetHunter integration
+$(call inherit-product, device/xiaomi/perseus/nethunter/nethunter.mk)
 
-# Inherit from sdm845-common
-$(call inherit-product, device/xiaomi/sdm845-common/sdm845.mk)
+# Disable built-in su (uses nh_bridge instead for rootless operation)
+WITH_SU := false
+
+# Exclude Gallery2 (Java compilation errors with newer build tools)
+PRODUCT_PACKAGES += \
+    -Gallery2
+
+# Recovery (NetHunter-enabled)
+PRODUCT_PACKAGES += \
+    librecovery_perseus
+
+# MultiROM files (disabled - files missing)
+#    $(LOCAL_PATH)/multirom/mrom.fstab:$(TARGET_COPY_OUT_RECOVERY)/root/mrom.fstab \
+#    $(LOCAL_PATH)/multirom/mr_init_devices.c:$(TARGET_COPY_OUT_RECOVERY)/root/mr_init_devices.c \
+#    $(LOCAL_PATH)/multirom/mr_hooks.c:$(TARGET_COPY_OUT_RECOVERY)/root/mr_hooks.c
 
 # Audio
 PRODUCT_COPY_FILES += \
@@ -53,6 +74,9 @@ PRODUCT_COPY_FILES += \
 # Camera
 $(call soong_config_set,camera,override_format_from_reserved,true)
 
+# Recovery UI - use perseus custom library
+$(call soong_config_set,recovery,target_recovery_ui_lib,librecovery_ui_perseus)
+
 # Device fstab
 PRODUCT_PACKAGES += \
     fstab.qcom \
@@ -63,9 +87,6 @@ PRODUCT_PACKAGES += \
     init.target.rc
 
 # GPS
-PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/gps/gps_debug.conf:$(TARGET_COPY_OUT_SYSTEM)/etc/gps_debug.conf
-
 PRODUCT_PACKAGES += \
     gps.conf_symlink
 
@@ -104,3 +125,16 @@ PRODUCT_SOONG_NAMESPACES += \
 # WiFi
 PRODUCT_PACKAGES += \
     TargetWifiOverlay
+
+# Disable virtualization modules that fail to build
+PRODUCT_PACKAGES_EXCLUDE += \
+    microdroid_kernel_signed \
+    microdroid_kernel_16k_signed
+PRODUCT_PACKAGES := $(filter-out Gallery2,$(PRODUCT_PACKAGES))
+
+# GApps Integration - DISABLED: Current GApps are for Android 8.1, incompatible with Android 15
+# To enable GApps, update vendor/gapps with Android 15 compatible GApps (MindTheGapps 15.x or NikGapps 15.x)
+# $(call inherit-product-if-exists, vendor/gapps/arm64/arm64-vendor.mk)
+
+# Disable uses-library check for prebuilt GApps
+PRODUCT_BROKEN_VERIFY_USES_LIBRARIES := true

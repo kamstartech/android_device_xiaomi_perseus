@@ -1,0 +1,6 @@
+# NetHunter App SELinux contexts
+# Apps now use sharedUserId="android.uid.shell" so they inherit shell domain
+# No custom domain mappings needed here
+
+# PHH Superuser App - still needs priv_app domain
+user=_app isPrivApp=true name=me.phh.superuser domain=priv_app type=app_data_file levelFrom=user

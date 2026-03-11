@@ -1,0 +1,4 @@
+# Boot ramdisk dual-boot folders
+# Created in boot ramdisk as mount points for dual-boot system
+/mnt/ubuntu(/.*)?           u:object_r:tmpfs:s0
+/persist(/.*)?              u:object_r:tmpfs:s0

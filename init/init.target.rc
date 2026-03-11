@@ -74,3 +74,4 @@ service lhd /vendor/bin/lhd /vendor/etc/lhd.conf
     user gps
     group system inet net_raw sdcard_rw wakelock
     ioprio rt 0
+

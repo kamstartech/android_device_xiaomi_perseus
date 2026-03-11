@@ -684,6 +684,27 @@ mount -t tmpfs tmpfs /tmp -o mode=1777,nosuid,nodev 2>/dev/null
 unset LD_PRELOAD
 export container=nethunter
 
+# --- Phase 3: Mask hardware services that conflict with Android ---
+# When running alongside Android, these services fight for shared hardware
+# (uevents, USB gadget, bluetooth HCI, network interfaces, sensors).
+# Masking is done via /run (tmpfs) so the rootfs is untouched — a native
+# boot from boot selector will still have all services enabled.
+MASK_DIR=/run/systemd/system
+mkdir -p "$MASK_DIR"
+for svc in \
+    systemd-udevd.service systemd-udevd-kernel.socket systemd-udevd-control.socket \
+    usb-moded.service \
+    connman.service connman-vpn.service \
+    ofono.service \
+    sensorfwd.service \
+    bluetooth.service bluebinder.service \
+    nfcd.service \
+    mce.service \
+    droid-hal-init.service droid-late-start.service; do
+    ln -sf /dev/null "$MASK_DIR/$svc"
+done
+log "Masked hardware services for Android coexistence"
+
 # --- Phase 3: Detect OS and choose init ---
 # Detect the distro from standard os-release
 DISTRO_ID="unknown"

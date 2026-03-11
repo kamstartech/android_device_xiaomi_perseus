@@ -27,3 +27,28 @@ $(eval $(call define-nh-script-binary,macchanger-armeabi,nh_script_macchanger_ar
 $(eval $(call define-nh-script-binary,magic-flash,nh_script_magic_flash))
 $(eval $(call define-nh-script-binary,sqlite3-arm64,nh_script_sqlite3_arm64))
 $(eval $(call define-nh-script-binary,sqlite3-armeabi,nh_script_sqlite3_armeabi))
+
+# phosh-display-bridge: SF surface lifecycle daemon
+# Manages a fullscreen SurfaceFlinger surface that Phoc renders to via libhybris.
+# Controlled by PhoshDisplayActivity via Unix socket commands.
+include $(CLEAR_VARS)
+LOCAL_MODULE := phosh-display-bridge
+LOCAL_MODULE_TAGS := optional
+LOCAL_SRC_FILES := phosh-display-bridge.cpp
+LOCAL_C_INCLUDES := \
+    $(TOP)/external/libhybris/hybris/include
+LOCAL_SHARED_LIBRARIES := \
+    libsf_compat_layer \
+    libcutils \
+    libutils \
+    liblog
+LOCAL_CFLAGS := -Wall -Werror
+include $(BUILD_EXECUTABLE)
+
+# phosh-display-ctl: CLI tool to send show/hide/quit commands
+include $(CLEAR_VARS)
+LOCAL_MODULE := phosh-display-ctl
+LOCAL_MODULE_TAGS := optional
+LOCAL_SRC_FILES := phosh-display-ctl.c
+LOCAL_CFLAGS := -Wall -Werror
+include $(BUILD_EXECUTABLE)

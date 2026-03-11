@@ -3,62 +3,165 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:gravity="center"
-    android:padding="32dp"
-    android:background="#FF1A1A2E">
+    android:background="@color/bg_dark">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <!-- ═══ Header Bar ═══ -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/app_name"
-        android:textSize="36sp"
-        android:textColor="#FFFFFFFF"
-        android:textStyle="bold"
-        android:layout_marginBottom="8dp" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="12dp">
 
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/header_title"
+                android:textSize="24sp"
+                android:textColor="@color/text_primary"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/header_subtitle"
+                android:textSize="12sp"
+                android:textColor="@color/text_secondary" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_add_distro"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:src="@android:drawable/ic_menu_add"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/add_distro"
+            android:scaleType="centerInside"
+            android:tint="@color/primary" />
+    </LinearLayout>
+
+    <!-- ═══ Disk Space Bar ═══ -->
     <TextView
-        android:layout_width="wrap_content"
+        android:id="@+id/global_disk_space"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Linux Mobile Desktop"
-        android:textSize="14sp"
-        android:textColor="#FF888888"
-        android:layout_marginBottom="48dp" />
+        android:text="@string/status_disk_space"
+        android:textSize="12sp"
+        android:textColor="@color/text_secondary"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp" />
 
-    <TextView
-        android:id="@+id/status_text"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="○ Namespace stopped"
-        android:textSize="18sp"
-        android:textColor="#FFFF5722"
-        android:layout_marginBottom="48dp" />
+    <!-- ═══ Installed Distros List ═══ -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
-    <Button
-        android:id="@+id/btn_start"
-        android:layout_width="240dp"
-        android:layout_height="56dp"
-        android:text="Start Namespace"
-        android:textSize="16sp"
-        android:layout_marginBottom="12dp"
-        android:backgroundTint="#FF4CAF50" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp">
 
-    <Button
-        android:id="@+id/btn_stop"
-        android:layout_width="240dp"
-        android:layout_height="56dp"
-        android:text="Stop Namespace"
-        android:textSize="16sp"
-        android:enabled="false"
-        android:layout_marginBottom="24dp"
-        android:backgroundTint="#FFFF5722" />
+            <!-- Cards are dynamically added here -->
+            <LinearLayout
+                android:id="@+id/distro_list_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
 
-    <Button
-        android:id="@+id/btn_launch"
-        android:layout_width="240dp"
-        android:layout_height="56dp"
-        android:text="Launch Desktop"
-        android:textSize="16sp"
-        android:enabled="false"
-        android:backgroundTint="#FF2196F3" />
+            <!-- Empty state (shown when no distros installed) -->
+            <LinearLayout
+                android:id="@+id/empty_state"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:padding="48dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/empty_state_title"
+                    android:textSize="18sp"
+                    android:textColor="@color/text_primary"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/empty_state_message"
+                    android:textSize="14sp"
+                    android:textColor="@color/text_secondary"
+                    android:gravity="center"
+                    android:layout_marginBottom="24dp" />
+
+                <Button
+                    android:id="@+id/btn_empty_add"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:text="@string/add_first_distro"
+                    android:textSize="14sp"
+                    android:backgroundTint="@color/primary"
+                    android:paddingStart="24dp"
+                    android:paddingEnd="24dp" />
+            </LinearLayout>
+
+            <!-- ═══ Progress Overlay (shown during operations) ═══ -->
+            <LinearLayout
+                android:id="@+id/operation_progress_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@color/bg_card"
+                android:padding="16dp"
+                android:layout_marginTop="12dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/operation_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textSize="14sp"
+                    android:textColor="@color/text_primary"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="8dp" />
+
+                <ProgressBar
+                    android:id="@+id/operation_progress"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:indeterminate="true"
+                    android:progressTint="@color/primary"
+                    android:layout_marginBottom="4dp" />
+
+                <TextView
+                    android:id="@+id/operation_progress_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textSize="12sp"
+                    android:textColor="@color/text_secondary" />
+            </LinearLayout>
+
+        </LinearLayout>
+    </ScrollView>
 
 </LinearLayout>

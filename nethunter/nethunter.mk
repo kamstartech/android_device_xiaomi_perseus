@@ -1,22 +1,25 @@
-# NetHunter Configuration for Perseus (Unified Production Version)
-# Automated Update - February 27, 2026
+# NetHunter Configuration for Perseus (Dual Boot Mode)
+# System-level integration for unrestricted property access
 
 # NetHunter Properties
 PRODUCT_PROPERTY_OVERRIDES += \
     ro.nethunter.version=2026 \
     ro.nethunter.device=perseus \
     ro.nethunter.kernel=enabled \
-    ro.nethunter.preinstalled=1 \
-    persist.nethunter.mode=normal
+    ro.nethunter.preinstalled=1
 
-# NetHunter Unified Scripts
+# NetHunter Scripts → /system/bin/
 PRODUCT_COPY_FILES += \
-    device/xiaomi/perseus/nethunter/scripts/nethunter-bridge:$(TARGET_COPY_OUT_VENDOR)/bin/nethunter-bridge \
-    device/xiaomi/perseus/nethunter/scripts/nethunter-service:$(TARGET_COPY_OUT_VENDOR)/bin/nethunter-service \
-    device/xiaomi/perseus/nethunter/scripts/nethunter-starter:$(TARGET_COPY_OUT_VENDOR)/bin/nethunter-starter \
-    device/xiaomi/perseus/nethunter/scripts/nethunter-chroot-install:$(TARGET_COPY_OUT_VENDOR)/bin/nethunter-chroot-install \
-    device/xiaomi/perseus/nethunter/scripts/nethunter:$(TARGET_COPY_OUT_VENDOR)/bin/nethunter \
-    device/xiaomi/perseus/nethunter/scripts/nethunter-ssh:$(TARGET_COPY_OUT_VENDOR)/bin/nethunter-ssh
+    device/xiaomi/perseus/nethunter/scripts/nethunter-bridge:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-bridge \
+    device/xiaomi/perseus/nethunter/scripts/nethunter-service:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-service \
+    device/xiaomi/perseus/nethunter/scripts/nethunter-starter:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-starter \
+    device/xiaomi/perseus/nethunter/scripts/nethunter-initializer:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-initializer \
+    device/xiaomi/perseus/nethunter/scripts/nethunter-chroot-install:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-chroot-install \
+    device/xiaomi/perseus/nethunter/scripts/nethunter:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter \
+    device/xiaomi/perseus/nethunter/scripts/nethunter-ssh:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-ssh \
+    device/xiaomi/perseus/nethunter/scripts/distros-lib.sh:$(TARGET_COPY_OUT_SYSTEM)/bin/distros-lib.sh \
+    device/xiaomi/perseus/nethunter/scripts/distros.conf:$(TARGET_COPY_OUT_SYSTEM)/etc/distros.conf \
+    device/xiaomi/perseus/nethunter/scripts/unshare_nh:$(TARGET_COPY_OUT_SYSTEM)/bin/unshare_nh
 
 # NetHunter Prebuilt Binaries
 PRODUCT_PACKAGES += \
@@ -26,14 +29,16 @@ PRODUCT_PACKAGES += \
     sqlite3_nh \
     tcpdump
 
-# NetHunter Init Service (Persistent PTY & SU Fix)
+# NetHunter Init RC → /system/etc/init/ (runs as u:r:init:s0)
 PRODUCT_COPY_FILES += \
-    device/xiaomi/perseus/nethunter/init.nethunter.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/init.nethunter.rc
+    device/xiaomi/perseus/nethunter/init.nethunter.rc:$(TARGET_COPY_OUT_SYSTEM)/etc/init/init.nethunter.rc
 
-# NetHunter Apps
+# Exclude nethunter-touch uinput device from Android InputManager (prevents feedback loop)
+PRODUCT_COPY_FILES += \
+    device/xiaomi/perseus/nethunter/etc/excluded-input-devices.xml:$(TARGET_COPY_OUT_VENDOR)/etc/excluded-input-devices.xml
+
+# NetHunter Apps (PhoshApp handles display, Nethunter app removed)
 PRODUCT_PACKAGES += \
     NetHunterTerm \
-    Nethunter \
     PhoshApp \
     privapp-permissions-nethunter.xml
-

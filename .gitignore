@@ -1,0 +1,17 @@
+# Prebuilt binaries (too large for GitHub)
+nethunter/gapps/
+nethunter/chroot/*.tar.xz
+nethunter/chroot/*.tar.gz
+nethunter/magisk/Magisk.apk
+nethunter/nethunter-app/
+nethunter/nethunter-term/
+prebuilt/Image.gz-dtb
+prebuilt/dtbo.img
+
+# Build artifacts
+*.apk
+!nethunter/phosh-app/**
+*.img
+*.o
+*.ko
+out/

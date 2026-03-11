@@ -1,0 +1,148 @@
+// Copyright (C) 2025 Custom Recovery Project
+// Copyright (C) 2019-2025 The LineageOS Project
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package {
+    default_applicable_licenses: ["bootable_recovery_license"],
+}
+
+cc_library_static {
+    name: "librecovery_ui_perseus",
+    recovery_available: true,
+    defaults: [
+        "recovery_defaults",
+    ],
+
+    srcs: [
+        "twrp_device_perseus.cpp",
+    ],
+
+    include_dirs: [
+        "bootable/recovery",
+        "bootable/recovery/twrp_ui",
+    ],
+
+    header_libs: [
+        "librecovery_ui_headers",
+    ],
+
+    static_libs: [
+        "libbase",
+        "liblog",
+        "libtwrp_ui",
+        "librecovery_ui",
+        "libminui",
+        "libotautil",
+        "libfs_mgr",
+        "libbootloader_message",
+    ],
+
+    shared_libs: [
+        "libbase",
+        "liblog",
+    ],
+
+    cflags: [
+        "-DTWRP_CUSTOM_KEYBOARD",
+        "-DTWRP_CUSTOM_THEME",
+        "-DTWRP_INCLUDE_LOGCAT",
+        "-DTWRP_INCLUDE_FB2PNG",
+        "-DTWRP_INCLUDE_CRYPTO",
+        "-DTWRP_INCLUDE_FBE",
+        "-DTW_DEVICE_VERSION=1",
+        "-DTW_BRIGHTNESS_PATH=\"/sys/class/backlight/panel0-backlight/brightness\"",
+        "-DTW_MAX_BRIGHTNESS=255",
+        "-DTW_DEFAULT_BRIGHTNESS=80",
+        "-DTW_THEME=portrait_hdpi",
+        "-DTW_INPUT_BLACKLIST=\"hbtp_vm\"",
+        "-DTW_CUSTOM_CPU_TEMP_PATH=\"/sys/devices/virtual/thermal/thermal_zone0/temp\"",
+        "-DTW_BATTERY_SYSFS_WAIT_SECONDS=5",
+        "-DTW_INCLUDE_CRYPTO_FBE",
+        "-DTW_CRYPTO_USE_SYSTEM_VOLD",
+        "-DTW_CRYPTO_SYSTEM_VOLD_MOUNT=\"/vendor\"",
+        "-DTW_CRYPTO_SYSTEM_VOLD_SERVICES=\"qseecomd\"",
+        "-DRECOVERY_SDCARD_ON_DATA",
+        "-DBOARD_HAS_NO_REAL_SDCARD",
+    ],
+}
+
+cc_binary {
+    name: "recovery-perseus",
+    recovery: true,
+    defaults: [
+        "recovery_defaults",
+    ],
+
+    srcs: [
+        "recovery_main_perseus.cpp",
+    ],
+
+    include_dirs: [
+        "bootable/recovery",
+    ],
+
+    static_libs: [
+        "librecovery_ui_perseus",
+        "libtwrp_ui",
+        "librecovery_ui",
+        "librecovery_ui_default",
+        "librecovery_fastboot",
+        "libinstall",
+        "librecovery_utils",
+        "libotautil",
+        "libminui",
+        "libfusesideload",
+        "libbootloader_message",
+        "libfs_mgr",
+        "libbase",
+        "liblog",
+        "libz",
+        "libziparchive",
+        "libext4_utils",
+        "libsparse",
+        "libselinux",
+    ],
+
+    shared_libs: [
+        "libbase",
+        "liblog",
+    ],
+
+    init_rc: [
+        "recovery_perseus.rc",
+    ],
+}
+
+
+
+prebuilt_etc {
+    name: "twrp_fstab_perseus",
+    src: "twrp.fstab",
+    filename: "twrp.fstab",
+    recovery: true,
+}
+
+filegroup {
+    name: "twrp_theme_perseus",
+    srcs: [
+        "themes/portrait_hdpi/**/*",
+    ],
+}
+
+prebuilt_etc {
+    name: "twrp_themes_perseus",
+    src: ":twrp_theme_perseus",
+    sub_dir: "twrp/themes",
+    recovery: true,
+}
