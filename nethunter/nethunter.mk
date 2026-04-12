@@ -15,18 +15,20 @@ PRODUCT_COPY_FILES += \
     device/xiaomi/perseus/nethunter/scripts/nethunter-starter:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-starter \
     device/xiaomi/perseus/nethunter/scripts/nethunter-initializer:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-initializer \
     device/xiaomi/perseus/nethunter/scripts/nethunter-chroot-install:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-chroot-install \
+    device/xiaomi/perseus/nethunter/scripts/nethunter-installer:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-installer \
     device/xiaomi/perseus/nethunter/scripts/nethunter:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter \
     device/xiaomi/perseus/nethunter/scripts/nethunter-ssh:$(TARGET_COPY_OUT_SYSTEM)/bin/nethunter-ssh \
     device/xiaomi/perseus/nethunter/scripts/distros-lib.sh:$(TARGET_COPY_OUT_SYSTEM)/bin/distros-lib.sh \
     device/xiaomi/perseus/nethunter/scripts/distros.conf:$(TARGET_COPY_OUT_SYSTEM)/etc/distros.conf \
-    device/xiaomi/perseus/nethunter/scripts/unshare_nh:$(TARGET_COPY_OUT_SYSTEM)/bin/unshare_nh
+    device/xiaomi/perseus/nethunter/scripts/unshare_nh:$(TARGET_COPY_OUT_SYSTEM)/bin/unshare_nh \
+    device/xiaomi/perseus/nethunter/scripts/sailfish-fixup.sh:$(TARGET_COPY_OUT_SYSTEM)/bin/sailfish-fixup.sh
 
 # NetHunter Prebuilt Binaries
+# busybox_nh: static Linux binary from prebuilts/arm64/ — provides xzcat, nsenter, etc.
+# curl, iw, sqlite3: already installed by AOSP's external/curl, external/iw,
+#   external/sqlite modules — do NOT redeclare them here.
 PRODUCT_PACKAGES += \
     busybox_nh \
-    curl_nh \
-    iw_nh \
-    sqlite3_nh \
     tcpdump
 
 # NetHunter Init RC → /system/etc/init/ (runs as u:r:init:s0)
@@ -41,4 +43,5 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     NetHunterTerm \
     PhoshApp \
+    AliceAgent \
     privapp-permissions-nethunter.xml

@@ -55,7 +55,7 @@ echo "id" | nh_bridge
 nh_bridge
 
 # Kali chroot
-nh-chroot
+nethunter-starter
 ```
 
 ---

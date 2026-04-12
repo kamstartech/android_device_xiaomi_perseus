@@ -1,28 +1,28 @@
 // Copyright (C) 2025 The LineageOS Project
 // Perseus NetHunter Recovery UI Extension
+//
+// Uses stock LineageOS ScreenRecoveryUI as the base.
+// NetHunter features are layered in via librecovery_ui_nethunter.
+// No TWRP dependency.
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-// Device-specific recovery UI library
-// This is used via TARGET_RECOVERY_UI_LIB soong config
+// Device-specific recovery UI library.
+// This is referenced by TARGET_RECOVERY_UI_LIB in BoardConfig.mk.
+// make_device() is provided by nethunter_device.cpp via librecovery_ui_nethunter.
 cc_library_static {
     name: "librecovery_ui_perseus",
     recovery: true,
-
-    srcs: [
-        "recovery_main.cpp",
+    defaults: [
+        "recovery_defaults",
     ],
 
-    include_dirs: [
-        "bootable/recovery",
-    ],
-
-    // Use whole_static_libs for libnethunter_recovery so symbols are exported
-    // when this library is used via whole_static_libs in librecovery_ui_ext
+    // librecovery_ui_nethunter merges in libnethunter_recovery (which owns
+    // nethunter_device.cpp and all feature code) and exposes make_device().
     whole_static_libs: [
-        "libnethunter_recovery",
+        "librecovery_ui_nethunter",
     ],
 
     static_libs: [

@@ -1,12 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_dark">#FF1A1A2E</color>
-    <color name="bg_card">#FF16213E</color>
-    <color name="primary">#FF2196F3</color>
-    <color name="green">#FF4CAF50</color>
-    <color name="red">#FFFF5722</color>
-    <color name="amber">#FFFFC107</color>
-    <color name="text_primary">#FFFFFFFF</color>
-    <color name="text_secondary">#FF888888</color>
-    <color name="divider">#FF2A2A4E</color>
+    <!-- Backgrounds (Pure Black for System Look) -->
+    <color name="bg_dark">#000000</color>
+    <color name="surface_dark">#1c1c1e</color>
+    <color name="bg_card">#1c1c1e</color>
+    
+    <!-- Primaries (Material Blue) -->
+    <color name="primary">#0a84ff</color>
+    <color name="primary_dark">#0056b3</color>
+    
+    <!-- Status Colors -->
+    <color name="green">#32d74b</color>
+    <color name="red">#ff453a</color>
+    <color name="amber">#ff9f0a</color>
+    
+    <!-- Text Colors -->
+    <color name="text_primary">#ffffff</color>
+    <color name="text_secondary">#ebebf5</color>
+    <color name="text_muted">#8e8e93</color>
+    
+    <!-- Dividers & Borders -->
+    <color name="divider">#38383a</color>
+    <color name="border_light">#38383a</color>
 </resources>

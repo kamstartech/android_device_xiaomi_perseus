@@ -207,7 +207,7 @@ ls /system/xbin/su /system/bin/su /sbin/su
 
 ## SSH Server
 
-**File**: `/vendor/bin/nh-ssh-server`
+**File**: `/vendor/bin/nethunter-ssh-server`
 
 Runs sshd inside Kali chroot on port 2022.
 

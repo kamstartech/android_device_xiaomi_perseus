@@ -155,7 +155,7 @@ case "$1" in
             exit 1
         fi
         TARGET_PID=$(cat "$PID_FILE")
-        exec runcon u:r:su:s0 /system/bin/busybox_nh nsenter -t "$TARGET_PID" -m -u -i -p -r "$CHROOT" "$@"
+        exec runcon u:r:su:s0 /system/bin/busybox_nh nsenter -t "$TARGET_PID" -m -u -i -p -- /system/bin/chroot "$CHROOT" "$@"
         ;;
     login)
         $0 ${_DISTRO_ARG:+--distro $_DISTRO_ARG} exec "${DISTRO_SHELL:-/bin/bash}" -l
@@ -189,13 +189,32 @@ case "$1" in
         done
         
         if [ $TRIES -eq $MAX_TRIES ]; then
-            echo "ERROR: [${DISTRO_NAME}] Root bridge not ready after $MAX_TRIES seconds"
+            echo "ERROR: Root bridge not ready after $MAX_TRIES seconds"
             exit 1
         fi
         
-        send_command "/system/bin/nethunter-chroot-install ${DISTRO_FLAG}"
-        send_command "/system/bin/nethunter-service ${DISTRO_FLAG} start"
-        send_command "/system/bin/nethunter-service ${DISTRO_FLAG} detect"
+        if [ -z "$_DISTRO_ARG" ]; then
+            # Multi-distro auto-boot: start all with auto_boot=true, or fall back to active distro
+            BOOTED=0
+            for d in $(distro_list); do
+                if [ "$(distro_get "$d" "auto_boot")" = "true" ]; then
+                    echo "Auto-booting: $d"
+                    send_command "/system/bin/nethunter-chroot-install --distro $d"
+                    send_command "/system/bin/nethunter-service --distro $d start"
+                    BOOTED=1
+                fi
+            done
+            if [ "$BOOTED" = "0" ]; then
+                ACTIVE=$(distro_active)
+                echo "Auto-booting active distro: $ACTIVE"
+                send_command "/system/bin/nethunter-chroot-install --distro $ACTIVE"
+                send_command "/system/bin/nethunter-service --distro $ACTIVE start"
+            fi
+        else
+            # Single distro override
+            send_command "/system/bin/nethunter-chroot-install --distro $_DISTRO_ARG"
+            send_command "/system/bin/nethunter-service --distro $_DISTRO_ARG start"
+        fi
         ;;
     bootstrap)
         do_bootstrap "$2"
@@ -206,11 +225,11 @@ case "$1" in
     list)
         echo "=== Installed Distros ==="
         for d in $(distro_list); do
-            local status=$(distro_get "$d" "status")
-            local type=$(distro_get "$d" "type")
-            local active=""
-            [ "$d" = "$(distro_active)" ] && active=" [ACTIVE]"
-            printf "  %-15s %s (%s)%s\n" "$d" "$status" "$type" "$active"
+            _ls=$(distro_get "$d" "status")
+            _lt=$(distro_get "$d" "type")
+            _la=""
+            [ "$d" = "$(distro_active)" ] && _la=" [ACTIVE]"
+            printf "  %-15s %s (%s)%s\n" "$d" "$_ls" "$_lt" "$_la"
         done
         ;;
     switch)

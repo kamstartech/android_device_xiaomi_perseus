@@ -15,10 +15,10 @@ The Kali chroot is embedded in the ROM and auto-installed on first boot.
 
 ```bash
 # Check chroot status
-nh-chroot status
+nethunter-starter status
 
 # Enter chroot shell
-nh-chroot
+nethunter-starter
 
 # Start Kali namespace
 nh-service start
@@ -47,10 +47,10 @@ device/xiaomi/perseus/nethunter/
 │   ├── kalifs-arm64-minimal.tar.xz  # Embedded chroot
 │   └── README.md
 ├── scripts/
-│   ├── nh-chroot                    # Chroot manager
-│   ├── nh-chroot-install            # Installation script
+│   ├── nethunter-starter                    # Chroot manager
+│   ├── nethunter-chroot-install            # Installation script
 │   ├── nh-service                   # Namespace manager
-│   └── nh-ssh-server                # SSH starter
+│   └── nethunter-ssh-server                # SSH starter
 └── init.nethunter.rc                # Boot services
 ```
 

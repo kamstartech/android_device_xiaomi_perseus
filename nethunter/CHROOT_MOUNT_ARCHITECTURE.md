@@ -21,7 +21,7 @@ Android mounts `/data` with `nosuid` flag, which prevents setuid binaries (like 
 | `/data/local/nhsystem/kali-arm64` | Raw extracted chroot files (from tarball) |
 | `/data/local/nhsystem/kalifs` | Mount point with SUID enabled |
 
-**Mount flow** (in `nh-mounts`):
+**Mount flow** (in `nethunter-service mounts`):
 1. Bind mount `kali-arm64` → `kalifs`
 2. Remount `kalifs` with `suid` option enabled
 3. Mount `/proc`, `/sys`, `/dev`, `/dev/pts` into `kalifs`
@@ -41,7 +41,7 @@ Now `sudo` and other setuid binaries work inside the chroot.
 
 ## Source Code Verification
 
-From `scripts/nh-mounts` (lines 6-7, 29-36):
+From `scripts/nethunter-service mounts` (lines 6-7, 29-36):
 
 ```bash
 REAL_CHROOT="/data/local/nhsystem/kali-arm64"
@@ -55,18 +55,18 @@ mount -o remount,suid "$CHROOT"
 Wired in `init.nethunter.rc` (line 64):
 
 ```
-service nethunter-mounts /vendor/bin/nh-mounts
+service nethunter-mounts /vendor/bin/nethunter-service mounts
 ```
 
 ## Script Responsibilities
 
 | Script | Uses | Purpose |
 |--------|------|---------|
-| `nh-chroot-install` | `kali-arm64` | Extracts tarball here |
-| `nh-mounts` | Both | Mounts kali-arm64 → kalifs with suid |
+| `nethunter-chroot-install` | `kali-arm64` | Extracts tarball here |
+| `nethunter-service mounts` | Both | Mounts kali-arm64 → kalifs with suid |
 | `nh-service` | `kalifs` | Creates PID namespace with fake PID 1 |
-| `nh-chroot` | `kalifs` | Enters the mounted chroot |
-| `nh-ssh-server` | `kalifs` | Runs SSH in mounted chroot |
+| `nethunter-starter` | `kalifs` | Enters the mounted chroot |
+| `nethunter-ssh-server` | `kalifs` | Runs SSH in mounted chroot |
 
 ## Boot Sequence
 
@@ -78,7 +78,7 @@ service nethunter-mounts /vendor/bin/nh-mounts
    - Mounts `/dev`, `/proc`, `/sys`, etc.
 3. `nethunter-namespace` starts `nh-service` (creates fake PID 1)
 4. `nethunter-ssh` starts SSH server in `kalifs`
-5. User can run `nh-chroot` to enter `kalifs`
+5. User can run `nethunter-starter` to enter `kalifs`
 
 ## Mounted Filesystems
 
@@ -104,7 +104,7 @@ cat /proc/mounts | grep kalifs
 # /data/local/nhsystem/kali-arm64 /data/local/nhsystem/kalifs ... suid ...
 
 # Test sudo works
-nh-chroot
+nethunter-starter
 sudo whoami
 # Output: root
 ```

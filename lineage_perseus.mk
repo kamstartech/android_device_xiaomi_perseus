@@ -9,6 +9,10 @@ $(call inherit-product, device/xiaomi/perseus/device.mk)
 # Inherit NetHunter configuration (safe version)
 $(call inherit-product-if-exists, device/xiaomi/perseus/nethunter/nethunter.mk)
 
+# Must be set before common_full_phone.mk so that vendor/lineage/config/common.mk
+# sees WITH_ADB_INSECURE and adds ro.adb.secure=0 instead of =1.
+WITH_ADB_INSECURE := true
+
 # Inherit some common Lineage stuff.
 $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
 

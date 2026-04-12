@@ -91,15 +91,23 @@ nethunter
 
 ### Kali Namespace Management
 ```bash
-# Check Kali status
-nethunter-starter status
+# Check namespace status (via bridge)
+adb shell "echo '/system/bin/nethunter-service --distro kali status' | nc 127.0.0.1 30000"
 
 # Start Kali namespace
-nethunter-starter start
+adb shell "echo '/system/bin/nethunter-service --distro kali start' | nc 127.0.0.1 30000"
 
-# Stop Kali namespace
-nethunter-starter stop
+# Login to running namespace
+adb shell "/system/bin/nethunter-starter --distro kali exec /bin/bash"
+
+# Stop namespace
+adb shell "echo '/system/bin/nethunter-service --distro kali stop' | nc 127.0.0.1 30000"
 ```
+
+> **Note on init**: The Mi Mix 3 runs kernel 4.9. Systemd 259 (Kali 2026.x) requires
+> cgroup v2 delegation not available on this kernel. The namespace uses `nethunter-init`
+> (Phosh/Wayland stack) instead of systemd — the namespace stays stable and all CLI
+> tools work normally via `exec`/`login`.
 
 ### SSH Access (inside namespace)
 ```bash
@@ -122,10 +130,18 @@ The NetHunter App is **built from source** and **pre-installed** in the ROM.
 ### 2. NetHunter Terminal ✅ PRE-INSTALLED
 The NetHunter Terminal is included as a prebuilt APK.
 
-### 3. Kali Chroot ✅ AUTO-INSTALLED
-The Kali chroot is embedded in the ROM and automatically extracted on first boot.
+### 3. Kali Chroot ✅ ON-DEMAND INSTALL
+The Kali rootfs is installed on demand via the Phosh app or manually via the root bridge.
 
-**Location**: `/data/local/nhsystem/kalifs`
+**Location:** `/data/.stowaway/kali/` (HybridOS mode)  
+**Legacy symlink:** `/data/local/nhsystem/kali-arm64` (for app compatibility)
+
+**Manual install:**
+```bash
+# Download Kali minimal rootfs (~130 MB)
+# Then install via bridge:
+adb shell "echo '/system/bin/nethunter-chroot-install --distro kali -c restore /path/to/kali-rootfs.tar.xz /data/.stowaway/kali' | nc 127.0.0.1 30000"
+```
 
 ## Building with NetHunter
 

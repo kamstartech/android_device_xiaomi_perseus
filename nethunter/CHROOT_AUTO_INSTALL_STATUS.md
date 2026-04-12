@@ -1,39 +1,98 @@
-# NetHunter Chroot Auto-Install Status
+# NetHunter Distro Install Status
 
-## Status: ✅ ENABLED
+## Status: ✅ MULTI-DISTRO PIPELINE OPERATIONAL
 
-The Kali chroot is embedded in the ROM and auto-installs on first boot.
+Distros are installed on-demand via the Phosh app or directly through the root bridge.
+Kali NetHunter Pro has been verified end-to-end on device (April 2026).
 
-### How It Works
+---
 
-1. Chroot tarball included at: `chroot/kalifs-arm64-minimal.tar.xz`
-2. Copied to: `/data/local/nh_install/kalifs.tar.xz` during ROM flash
-3. `nethunter-chroot-install` service extracts on first boot
-4. Kali available at: `/data/local/nhsystem/kalifs`
+## Architecture
 
-### Boot Services
+### Install Flow
+```
+Phosh App (SetupManager.java)
+  → downloads rootfs to app cache
+  → sends bridge command: echo 'nethunter-chroot-install --distro <name> -c restore <archive> <path>' | nc 127.0.0.1 30000
+  → nethunter-chroot-install extracts, detects, renames to distros.conf path
+  → namespace ready at /data/.stowaway/<distro>/
+```
 
-On `sys.boot_completed=1`:
-- `nethunter-setup`: Creates directories
-- `nethunter-chroot-install`: Extracts chroot if not present
-- `nethunter-mounts`: Sets up bind mounts
-- `nethunter-bridge`: Starts root server
-- `nethunter-ssh`: Starts SSH server in chroot
+### Distro Registry
+**File:** `device/xiaomi/perseus/nethunter/scripts/distros.conf`  
+**Device location:** `/data/.stowaway/distros.conf`
 
-### Usage
+| Distro | Path | Status | Archive |
+|--------|------|--------|---------|
+| kali | `/data/.stowaway/kali` | installed | tar.xz |
+| alpine | `/data/.stowaway/alpine-arm64` | available | tar.gz |
+| debian | `/data/.stowaway/debian-arm64` | available | debootstrap |
+| ubuntu | `/data/.stowaway/ubuntu-arm64` | available | tar.gz |
+| arch | `/data/.stowaway/arch-arm64` | available | tar.gz |
+| sailfish | `/data/.stowaway/sailfish` | installed | tar.bz2 |
+
+---
+
+## Phosh App: Installation Pipeline
+
+**Source:** `device/xiaomi/perseus/nethunter/phosh-app/src/com/nethunter/phosh/SetupManager.java`
+
+Key configuration:
+- Connect timeout: **30 seconds**
+- Read timeout: **300 seconds** (for large rootfs downloads)
+- Bridge command format: positional args (not quoted `-c "..."`)
+- Stderr drain: parallel thread (prevents bridge deadlock)
+- Post-install verification: checks `bin/sh` + `/etc` via bridge before marking installed
+
+**Distro status detection** (`DistroManager.java`):
+- `existsViaBridge()` checks for real rootfs markers (`bin/sh` or `usr/bin/env` + `etc/` dir)
+- Empty directories from failed extractions correctly detected as NOT installed
+- UI shows "DEPLOY SYSTEM" for uninstalled distros, "START" for installed ones
+
+---
+
+## Installer Script
+
+**Source:** `device/xiaomi/perseus/nethunter/scripts/nethunter-chroot-install`  
+**Device path:** `/system/bin/nethunter-chroot-install`
+
+Features:
+- Extracts `.tar.xz`, `.tar.gz`, `.tar.bz2` archives via `busybox_nh`
+- Searches for rootfs using distro-name-prefixed globs first (`kali-arm64`, etc.)
+- Handles flat tarballs (Alpine-style: no wrapper dir) by relocating into distro subdir
+- Sets up resolv.conf, hostname, essential directories
+
+---
+
+## Boot Services
+
+On `sys.boot_completed=1` (via `init.nethunter.rc`):
+- `nethunter-bridge`: Starts root bridge on port 30000
+- `nethunter-service`: Ready to start distro namespaces on demand
+
+---
+
+## Manual Install (without Phosh app)
 
 ```bash
-# Check status
-nh-service status
+# Download rootfs (example: Kali minimal)
+adb shell "mkdir -p /data/local/nh_install"
+adb push kali-nethunter-rootfs-minimal-arm64.tar.xz /data/local/nh_install/kali-rootfs.tar.xz
 
-# Enter chroot
-nh-chroot
+# Install via bridge
+adb shell "echo '/system/bin/nethunter-chroot-install --distro kali -c restore /data/local/nh_install/kali-rootfs.tar.xz /data/.stowaway/kali' | nc 127.0.0.1 30000"
 
-# SSH access (port 2022)
-adb forward tcp:2022 tcp:2022
-ssh root@localhost -p 2022
+# Clean up
+adb shell "rm -rf /data/local/nh_install"
+
+# Start namespace
+adb shell "echo '/system/bin/nethunter-service --distro kali start' | nc 127.0.0.1 30000"
+
+# Login
+adb shell "/system/bin/nethunter-starter --distro kali exec /bin/bash"
 ```
 
 ---
 
-**Last Updated**: 2026-01-25
+**Last Updated**: April 2026  
+**Verified on device**: ae712b83 (Xiaomi Mi Mix 3 "perseus")

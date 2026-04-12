@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="@dimen/status_tile_height"
+    android:layout_weight="1"
+    android:orientation="vertical"
+    android:background="@drawable/status_tile_bg"
+    android:padding="@dimen/spacing_medium">
+    <TextView
+        android:id="@+id/status_label"
+        style="@style/CardLabel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="CPU" />
+    <TextView
+        android:id="@+id/status_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="--"
+        android:textSize="@dimen/text_title_medium"
+        android:textStyle="bold"
+        android:textColor="@color/text_primary"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:layout_marginTop="2dp" />
+    <ProgressBar
+        android:id="@+id/status_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:progressTint="@color/primary"
+        android:layout_marginTop="@dimen/spacing_small" />
+</LinearLayout>

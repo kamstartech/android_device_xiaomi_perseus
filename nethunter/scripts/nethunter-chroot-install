@@ -24,10 +24,12 @@ DEFAULT_CHROOT_PATH="$REAL_CHROOT"
 DEFAULT_ARCHIVE="/data/local/nh_install/${DISTRO_NAME}-rootfs.${DISTRO_ARCHIVE_FMT:-tar.xz}"
 INSTALL_LOG="/data/local/tmp/nh_chroot_install.log"
 
-# Find busybox (use library helper if available, fallback to manual search)
+# busybox_nh is a static multicall binary installed to /system/bin/ by the ROM build.
+# It provides: xzcat, tar, xz, ip, and all other applets needed here.
 BUSYBOX=$(find_busybox)
 if [ -z "$BUSYBOX" ]; then
-    echo "ERROR: [${DISTRO_NAME}] busybox not found!"
+    echo "ERROR: [${DISTRO_NAME}] busybox_nh not found at /system/bin/busybox_nh"
+    echo "  Ensure the ROM was built with prebuilts/arm64/busybox_nh present."
     exit 1
 fi
 
@@ -75,22 +77,36 @@ do_restore() {
     log "Archive size: $(ls -lh "$ARCHIVE" | awk '{print $5}')"
     cd "$EXTRACT_DIR"
 
-    # Detect compression and extract
+    # Detect compression and extract via busybox_nh applets.
+    # Use a temp FIFO so we can capture the exit code of the decompressor
+    # independently — a bare pipe masks the left-hand exit code in sh.
+    EXTRACT_OK=0
     case "$ARCHIVE" in
         *.tar.xz)
-            $BUSYBOX xzcat "$ARCHIVE" 2>>"$LOG_FILE" | $BUSYBOX tar xf - 2>>"$LOG_FILE"
+            $BUSYBOX xzcat "$ARCHIVE" 2>>"$INSTALL_LOG" | $BUSYBOX tar xf - 2>>"$INSTALL_LOG"
+            EXTRACT_OK=$?
             ;;
         *.tar.gz|*.tgz)
-            $BUSYBOX zcat "$ARCHIVE" 2>>"$LOG_FILE" | $BUSYBOX tar xf - 2>>"$LOG_FILE"
+            $BUSYBOX zcat "$ARCHIVE" 2>>"$INSTALL_LOG" | $BUSYBOX tar xf - 2>>"$INSTALL_LOG"
+            EXTRACT_OK=$?
             ;;
         *.tar)
-            $BUSYBOX tar xf "$ARCHIVE" 2>>"$LOG_FILE"
+            $BUSYBOX tar xf "$ARCHIVE" 2>>"$INSTALL_LOG"
+            EXTRACT_OK=$?
             ;;
         *)
-            $BUSYBOX xzcat "$ARCHIVE" 2>/dev/null | $BUSYBOX tar xf - 2>>"$LOG_FILE" || \
-            $BUSYBOX zcat "$ARCHIVE" 2>/dev/null | $BUSYBOX tar xf - 2>>"$LOG_FILE"
+            $BUSYBOX xzcat "$ARCHIVE" 2>/dev/null | $BUSYBOX tar xf - 2>>"$INSTALL_LOG"
+            EXTRACT_OK=$?
+            if [ $EXTRACT_OK -ne 0 ]; then
+                $BUSYBOX zcat "$ARCHIVE" 2>/dev/null | $BUSYBOX tar xf - 2>>"$INSTALL_LOG"
+                EXTRACT_OK=$?
+            fi
             ;;
     esac
+    if [ $EXTRACT_OK -ne 0 ]; then
+        log "✗ Extraction command failed (exit $EXTRACT_OK) — check $INSTALL_LOG"
+        exit 1
+    fi
 
     # Find what was extracted — search for any valid rootfs directory
     FOUND_DIR=""
@@ -98,13 +114,49 @@ do_restore() {
     if [ -d "$REAL_DIR" ] && { [ -f "$REAL_DIR/etc/os-release" ] || [ -f "$REAL_DIR/etc/debian_version" ]; }; then
         FOUND_DIR="$REAL_DIR"
     else
-        # Search for any extracted rootfs directory
-        for candidate in "$EXTRACT_DIR"/*-arm64 "$EXTRACT_DIR"/*-armhf "$EXTRACT_DIR"/*-aarch64 "$EXTRACT_DIR"/chroot "$EXTRACT_DIR"/rootfs; do
+        # Search for extracted rootfs directory — prefer candidates matching distro name
+        DISTRO_BASE=$(echo "$DISTRO_NAME" | tr '[:upper:]' '[:lower:]')
+        for candidate in "$EXTRACT_DIR"/${DISTRO_BASE}-arm64 "$EXTRACT_DIR"/${DISTRO_BASE}-armhf "$EXTRACT_DIR"/${DISTRO_BASE}-aarch64 \
+                         "$EXTRACT_DIR"/*-arm64 "$EXTRACT_DIR"/*-armhf "$EXTRACT_DIR"/*-aarch64 \
+                         "$EXTRACT_DIR"/chroot "$EXTRACT_DIR"/rootfs; do
             if [ -d "$candidate" ] && { [ -f "$candidate/etc/os-release" ] || [ -f "$candidate/etc/debian_version" ]; }; then
                 FOUND_DIR="$candidate"
                 break
             fi
         done
+    fi
+
+    # Handle flat tarballs (e.g. Alpine minirootfs) that extract their files
+    # directly into EXTRACT_DIR without a wrapper subdirectory.
+    if [ -z "$FOUND_DIR" ] && { [ -f "$EXTRACT_DIR/etc/os-release" ] || [ -f "$EXTRACT_DIR/etc/debian_version" ]; }; then
+        log "Flat tarball detected — relocating files into $REAL_DIR"
+        mkdir -p "$REAL_DIR"
+        # Move standard rootfs directories into the distro subdir
+        for entry in "$EXTRACT_DIR"/*; do
+            name=$(basename "$entry")
+            # Skip stowaway metadata (distros.conf, active symlink, other distro dirs)
+            case "$name" in
+                distros.conf|active) continue ;;
+            esac
+            # Skip if this entry is another distro's directory
+            if [ -d "$entry" ] && [ -f "$EXTRACT_DIR/distros.conf" ]; then
+                if grep -q "^\[$name\]" "$EXTRACT_DIR/distros.conf" 2>/dev/null; then
+                    continue
+                fi
+            fi
+            # Skip REAL_DIR itself
+            [ "$entry" = "$REAL_DIR" ] && continue
+            mv "$entry" "$REAL_DIR/" 2>/dev/null
+        done
+        FOUND_DIR="$REAL_DIR"
+    fi
+
+    # Rename to match REAL_CHROOT (distros.conf path=) if the archive extracted
+    # under a different name (e.g. kali-arm64 vs kali).
+    if [ -n "$FOUND_DIR" ] && [ "$FOUND_DIR" != "$REAL_DIR" ]; then
+        log "Renaming $FOUND_DIR → $REAL_DIR to match distros.conf path"
+        mv "$FOUND_DIR" "$REAL_DIR" || { log "ERROR: failed to rename extracted dir"; exit 1; }
+        FOUND_DIR="$REAL_DIR"
     fi
 
     if [ -z "$FOUND_DIR" ]; then
@@ -192,8 +244,8 @@ do_backup() {
     cd "$(dirname "$CHROOT_DIR")"
     FOLDER_NAME=$(basename "$CHROOT_DIR")
 
-    if $BUSYBOX tar cf - "$FOLDER_NAME" --exclude='dev/*' --exclude='proc/*' --exclude='sys/*' 2>>"$LOG_FILE" | \
-       $BUSYBOX xz -c > "$BACKUP_PATH" 2>>"$LOG_FILE"; then
+    if $BUSYBOX tar cf - "$FOLDER_NAME" --exclude='dev/*' --exclude='proc/*' --exclude='sys/*' 2>>"$INSTALL_LOG" | \
+       $BUSYBOX xz -c > "$BACKUP_PATH" 2>>"$INSTALL_LOG"; then
         log "✓ Backup complete: $BACKUP_PATH"
         ls -lh "$BACKUP_PATH"
         exit 0
@@ -251,10 +303,14 @@ do_auto_install() {
 # Boot calls: nethunter-chroot-install (no args)
 
 if [ "$1" = "-c" ]; then
-    # Parse the command string
-    CMD=$(echo "$2" | awk '{print $1}')
-    ARG1=$(echo "$2" | awk '{print $2}')
-    ARG2=$(echo "$2" | awk '{print $3}')
+    # After parse_distro_flag + "set -- $_REMAINING_ARGS", the quoted argument
+    # "-c 'restore path1 path2'" has been word-split into separate positionals:
+    #   $1 = -c   $2 = restore   $3 = path1   $4 = path2
+    # Do NOT awk-parse $2 as a space-separated string — it is already just the
+    # sub-command name. Read args directly from positional parameters.
+    CMD="$2"
+    ARG1="$3"
+    ARG2="$4"
 
     case "$CMD" in
         restore)

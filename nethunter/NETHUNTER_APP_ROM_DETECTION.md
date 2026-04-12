@@ -79,8 +79,8 @@ Checks two ways:
 1. **Primary:** ROM build property `ro.nethunter.preinstalled=1`
 2. **Fallback:** Verify critical binaries exist:
    - `/vendor/bin/nh_bridge` or `/system/bin/nh_bridge`
-   - `/vendor/bin/nh-chroot` or `/system/bin/nh-chroot`
-   - `/vendor/bin/nh-ssh-server` or `/system/bin/nh-ssh-server`
+   - `/vendor/bin/nethunter-starter` or `/system/bin/nethunter-starter`
+   - `/vendor/bin/nethunter-ssh-server` or `/system/bin/nethunter-ssh-server`
    - `/vendor/etc/init/init.nethunter.rc` or `/system/etc/init/init.nethunter.rc`
 
 ```java
@@ -96,10 +96,10 @@ private boolean checkRomPreinstalledScripts() {
         // Fallback: Check if critical system files exist in /vendor or /system
         boolean hasBridge = (exe.RunAsRootReturnValue("[ -x /vendor/bin/nh_bridge ]") == 0) ||
                            (exe.RunAsRootReturnValue("[ -x /system/bin/nh_bridge ]") == 0);
-        boolean hasChroot = (exe.RunAsRootReturnValue("[ -x /vendor/bin/nh-chroot ]") == 0) ||
-                           (exe.RunAsRootReturnValue("[ -x /system/bin/nh-chroot ]") == 0);
-        boolean hasSshServer = (exe.RunAsRootReturnValue("[ -x /vendor/bin/nh-ssh-server ]") == 0) ||
-                              (exe.RunAsRootReturnValue("[ -x /system/bin/nh-ssh-server ]") == 0);
+        boolean hasChroot = (exe.RunAsRootReturnValue("[ -x /vendor/bin/nethunter-starter ]") == 0) ||
+                           (exe.RunAsRootReturnValue("[ -x /system/bin/nethunter-starter ]") == 0);
+        boolean hasSshServer = (exe.RunAsRootReturnValue("[ -x /vendor/bin/nethunter-ssh-server ]") == 0) ||
+                              (exe.RunAsRootReturnValue("[ -x /system/bin/nethunter-ssh-server ]") == 0);
         boolean hasInitRc = (exe.RunAsRootReturnValue("[ -f /vendor/etc/init/init.nethunter.rc ]") == 0) ||
                            (exe.RunAsRootReturnValue("[ -f /system/etc/init/init.nethunter.rc ]") == 0);
 
@@ -225,11 +225,11 @@ PRODUCT_PROPERTY_OVERRIDES += \
 
 ### Binaries (Installed to `/vendor/bin`)
 - `nh_bridge` - Root bridge server
-- `nh-chroot` - Chroot manager
-- `nh-ssh-server` - SSH server launcher
+- `nethunter-starter` - Chroot manager
+- `nethunter-ssh-server` - SSH server launcher
 - `nh-server` - Legacy root server
-- `nh-chroot-install` - Chroot installer
-- `nh-detect` - Mode detector
+- `nethunter-chroot-install` - Chroot installer
+- `nethunter-service detect` - Mode detector
 - `nh-kexec` - Kexec helper
 - `nh-common.sh` - Common functions
 - `nethunter-installer` - Main installer

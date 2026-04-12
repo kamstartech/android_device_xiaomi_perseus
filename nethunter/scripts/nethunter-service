@@ -34,7 +34,8 @@ do_mounts() {
 
     # 0. Nuclear Cleanup: Forcibly unmount everything to ensure a clean state
     # We use -l (lazy) to handle busy filesystems safely
-    for m in system vendor sdcard dev/dri dev/pts dev proc ""; do
+    for m in system_root mnt/vendor/persist vendor/bt_firmware vendor/dsp vendor/firmware_mnt \
+             system vendor sdcard dev/dri dev/pts dev proc ""; do
         umount -l "$CHROOT/$m" 2>/dev/null
     done
 
@@ -79,6 +80,29 @@ do_mounts() {
             runcon u:r:su:s0 mount -o bind "/$m" "$CHROOT/$m" 2>/dev/null
         fi
     done
+
+    # SailfishOS needs firmware paths bind-mounted from Android host
+    if [ -f "$REAL_CHROOT/etc/os-release" ] && grep -q 'sailfishos' "$REAL_CHROOT/etc/os-release" 2>/dev/null; then
+        log "SailfishOS detected — mounting firmware paths"
+        for fw in vendor/firmware_mnt vendor/dsp vendor/bt_firmware mnt/vendor/persist; do
+            if [ -d "/$fw" ]; then
+                [ ! -d "$CHROOT/$fw" ] && mkdir -p "$CHROOT/$fw"
+                if ! grep -qs "$CHROOT/$fw " /proc/mounts; then
+                    runcon u:r:su:s0 mount -o bind,ro "/$fw" "$CHROOT/$fw" 2>/dev/null && \
+                        log "  Mounted /$fw"
+                fi
+            fi
+        done
+        # system_root: SailfishOS expects /system_root with system-as-root layout
+        if [ -d "/system" ] && [ ! -d "$CHROOT/system_root" ]; then
+            mkdir -p "$CHROOT/system_root"
+        fi
+        # /system_root should mirror Android's root (/) where /system lives
+        if [ -d "$CHROOT/system_root" ] && ! grep -qs "$CHROOT/system_root " /proc/mounts; then
+            runcon u:r:su:s0 mount -o bind,ro "/" "$CHROOT/system_root" 2>/dev/null && \
+                log "  Mounted / → /system_root"
+        fi
+    fi
 
     log "Mount operations complete."
     return 0
@@ -528,8 +552,20 @@ INITEOF
 
 
 
-    # Check for Linux direct mode
+    # Run SailfishOS rootfs fixup on first start (corrects partition paths)
+    if [ -f "$REAL_CHROOT/etc/os-release" ] && grep -q 'sailfishos' "$REAL_CHROOT/etc/os-release" 2>/dev/null; then
+        if [ -x /system/bin/sailfish-fixup.sh ]; then
+            /system/bin/sailfish-fixup.sh "$REAL_CHROOT"
+        fi
+    fi
+
+    # Check for Linux direct mode.
+    # Only enable via explicit property — never auto-detect from os-release.
+    # Auto-detect was dangerous: starting a SailfishOS namespace killed Android services.
     LINUX_MODE=$(getprop persist.nethunter.linux_mode)
+    if [ -f "$REAL_CHROOT/etc/os-release" ] && grep -q 'sailfishos' "$REAL_CHROOT/etc/os-release" 2>/dev/null; then
+        log "SailfishOS detected — full mode requires: setprop persist.nethunter.linux_mode 1"
+    fi
     if [ "$LINUX_MODE" = "1" ]; then
         touch "$CHROOT/tmp/.linux_mode"
         log "Linux Direct Mode enabled (DRM + native touch)"
@@ -684,29 +720,7 @@ mount -t tmpfs tmpfs /tmp -o mode=1777,nosuid,nodev 2>/dev/null
 unset LD_PRELOAD
 export container=nethunter
 
-# --- Phase 3: Mask hardware services that conflict with Android ---
-# When running alongside Android, these services fight for shared hardware
-# (uevents, USB gadget, bluetooth HCI, network interfaces, sensors).
-# Masking is done via /run (tmpfs) so the rootfs is untouched — a native
-# boot from boot selector will still have all services enabled.
-MASK_DIR=/run/systemd/system
-mkdir -p "$MASK_DIR"
-for svc in \
-    systemd-udevd.service systemd-udevd-kernel.socket systemd-udevd-control.socket \
-    usb-moded.service \
-    connman.service connman-vpn.service \
-    ofono.service \
-    sensorfwd.service \
-    bluetooth.service bluebinder.service \
-    nfcd.service \
-    mce.service \
-    droid-hal-init.service droid-late-start.service; do
-    ln -sf /dev/null "$MASK_DIR/$svc"
-done
-log "Masked hardware services for Android coexistence"
-
-# --- Phase 3: Detect OS and choose init ---
-# Detect the distro from standard os-release
+# --- Phase 3: Detect OS ---
 DISTRO_ID="unknown"
 if [ -f /etc/os-release ]; then
     . /etc/os-release
@@ -714,27 +728,111 @@ if [ -f /etc/os-release ]; then
 fi
 log "Detected OS: $DISTRO_ID ($PRETTY_NAME)"
 
-# Find the best init to exec, in order of preference:
-#  1. /sbin/preinit  — SailfishOS/Mer: handles watchdog, bootstate, plugins, then execs systemd
-#  2. /sbin/init     — Standard (Kali, Debian, etc): usually symlink to systemd
-#  3. /usr/lib/systemd/systemd — Direct systemd path
-#  4. /bin/sh         — Last resort fallback
-INIT=""
-for candidate in /sbin/preinit /sbin/init /usr/lib/systemd/systemd /bin/sh; do
-    if [ -x "$candidate" ]; then
-        INIT="$candidate"
-        break
-    fi
+# --- Phase 4: Mask hardware services that conflict with Android ---
+# When running alongside Android, these services fight for shared hardware
+# (uevents, USB gadget, bluetooth HCI, network interfaces, sensors).
+# Masking is done via /run (tmpfs) so the rootfs is untouched — a native
+# boot from boot selector will still have all services enabled.
+#
+# SailfishOS full mode: In Linux Direct Mode, SailfishOS needs droid-hal-init
+# to manage Android HALs (GPU, display, sensors). Android equivalents have
+# already been stopped by start_namespace(). Only mask truly conflicting
+# services; preserve droid-hal-init, sensorfwd, bluebinder.
+MASK_DIR=/run/systemd/system
+mkdir -p "$MASK_DIR"
+
+SFOS_FULL=0
+if [ "$DISTRO_ID" = "sailfishos" ] && [ -f /tmp/.linux_mode ]; then
+    SFOS_FULL=1
+    log "SailfishOS full mode — preserving droid-hal-init for hardware access"
+fi
+
+# Services always masked (conflict with Android host regardless of distro)
+for svc in \
+    systemd-udevd.service systemd-udevd-kernel.socket systemd-udevd-control.socket \
+    usb-moded.service \
+    connman.service connman-vpn.service \
+    ofono.service \
+    nfcd.service \
+    mce.service; do
+    ln -sf /dev/null "$MASK_DIR/$svc"
 done
 
+if [ "$SFOS_FULL" = "1" ]; then
+    # SailfishOS full mode: preserve droid-hal-init, sensorfwd, bluebinder
+    log "Masked udev/connman/ofono/nfc/mce — droid-hal-init+sensorfwd+bluebinder preserved"
+else
+    # Headless or non-SailfishOS: mask all hardware-managing services
+    for svc in \
+        sensorfwd.service \
+        bluetooth.service bluebinder.service \
+        droid-hal-init.service droid-late-start.service; do
+        ln -sf /dev/null "$MASK_DIR/$svc"
+    done
+    log "Masked all hardware services for Android coexistence"
+fi
+
+# --- Phase 5: Choose init ---
+# Check if /sbin/init is a systemd symlink
+INIT_IS_SYSTEMD=0
+if [ -L /sbin/init ] && readlink /sbin/init | grep -q systemd; then
+    INIT_IS_SYSTEMD=1
+fi
+
+# Determine init strategy.
+# Systemd as PID 1 in a namespace requires cgroup v2 delegation and modern
+# kernel features (>=5.x). On Android kernels (typically 4.9-4.19), systemd
+# exits immediately. Detect this and use a lightweight idle init instead.
+# The nethunter-init script handles Phosh/Wayland; for headless use (CLI
+# tools, SSH, etc.) a simple idle loop keeps the namespace alive while users
+# interact via nsenter/login.
+INIT=""
+for candidate in /sbin/preinit /usr/local/sbin/nethunter-init /sbin/init /usr/lib/systemd/systemd; do
+    [ -x "$candidate" ] || continue
+    # Skip systemd-based candidates on older kernels that lack cgroup delegation
+    if [ "$candidate" = "/sbin/init" ] && [ "$INIT_IS_SYSTEMD" = "1" ]; then
+        KERNEL_MAJOR=$(uname -r | cut -d. -f1)
+        if [ "$KERNEL_MAJOR" -lt 5 ] 2>/dev/null; then
+            log "Skipping systemd init (/sbin/init → systemd) — kernel $KERNEL_MAJOR.x lacks required cgroup features"
+            continue
+        fi
+    fi
+    if [ "$candidate" = "/usr/lib/systemd/systemd" ]; then
+        KERNEL_MAJOR=$(uname -r | cut -d. -f1)
+        if [ "$KERNEL_MAJOR" -lt 5 ] 2>/dev/null; then
+            log "Skipping direct systemd path — kernel $KERNEL_MAJOR.x lacks required cgroup features"
+            continue
+        fi
+    fi
+    INIT="$candidate"
+    break
+done
+
+# Ultimate fallback: idle loop that keeps the namespace alive for nsenter
 if [ -z "$INIT" ]; then
-    log "FATAL: No usable init found"
-    exit 1
+    log "No compatible init found — starting idle namespace keeper"
+    log "Use 'nethunter-starter login' or nsenter to interact"
+    # Set hostname, start basic services
+    hostname "${DISTRO_ID}-nethunter" 2>/dev/null
+    # Start SSH if available
+    if [ -x /usr/sbin/sshd ]; then
+        mkdir -p /run/sshd
+        /usr/sbin/sshd 2>/dev/null && log "sshd started"
+    fi
+    # Start cron if available
+    if [ -x /usr/sbin/cron ]; then
+        /usr/sbin/cron 2>/dev/null && log "cron started"
+    fi
+    # Idle loop — keep PID 1 alive, reap zombies
+    trap 'log "Received SIGTERM, shutting down"; exit 0' TERM
+    while true; do
+        wait 2>/dev/null || sleep 60
+    done
 fi
 
 log "Selected init: $INIT"
 
-# --- Phase 4: Exec init ---
+# --- Phase 6: Exec init ---
 exec $INIT 2>> $LOG
 NSEOF
     chmod +x "$CHROOT/usr/local/sbin/ns-entry.sh"
@@ -747,6 +845,7 @@ NSEOF
     echo $! > "$INPUT_PID_FILE"
 
     echo $MAIN_PID > "$PID_FILE"
+    chmod 644 "$PID_FILE"
     echo -1000 > /proc/$MAIN_PID/oom_score_adj 2>/dev/null || true
 
     log "${DISTRO_NAME} namespace started. Host PID: $MAIN_PID"

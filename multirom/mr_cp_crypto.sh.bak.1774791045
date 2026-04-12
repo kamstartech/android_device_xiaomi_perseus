@@ -1,0 +1,42 @@
+#!/bin/sh
+# $1 - path to top of android build tree
+# $2 - path to /multirom/enc folder in installation zip
+
+mkdir -p "$2" "$2/vendor" "$2/vendor/bin" "$2/vendor/bin/hw" "$2/vendor/lib64" "$2/vendor/lib64/hw" "$2/vendor/firmware"
+
+copy_file_if_exists() {
+    src_file="$1"
+    dst_file="$2"
+
+    if [ -f "$src_file" ]; then
+        mkdir -p "$(dirname "$dst_file")"
+        cp -a "$src_file" "$dst_file"
+    fi
+}
+
+# Core vendor decrypt payload mirrored from the recovery ramdisk layout.
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/bin/qseecomd" "$2/vendor/bin/qseecomd"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/bin/hw/android.hardware.gatekeeper@1.0-service-qti" "$2/vendor/bin/hw/android.hardware.gatekeeper@1.0-service-qti"
+copy_file_if_exists "$1/vendor/xiaomi/perseus/proprietary/vendor/bin/hw/android.hardware.keymaster@4.0-service-qti" "$2/vendor/bin/hw/android.hardware.keymaster@4.0-service-qti"
+
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libQSEEComAPI.so" "$2/vendor/lib64/libQSEEComAPI.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libdiag.so" "$2/vendor/lib64/libdiag.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libdrmfs.so" "$2/vendor/lib64/libdrmfs.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libdrmtime.so" "$2/vendor/lib64/libdrmtime.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libqisl.so" "$2/vendor/lib64/libqisl.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/librpmb.so" "$2/vendor/lib64/librpmb.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libspcom.so" "$2/vendor/lib64/libspcom.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libspl.so" "$2/vendor/lib64/libspl.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libssd.so" "$2/vendor/lib64/libssd.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libStDrvInt.so" "$2/vendor/lib64/libStDrvInt.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libtime_genoff.so" "$2/vendor/lib64/libtime_genoff.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/hw/android.hardware.gatekeeper@1.0-impl-qti.so" "$2/vendor/lib64/hw/android.hardware.gatekeeper@1.0-impl-qti.so"
+copy_file_if_exists "$1/vendor/xiaomi/perseus/proprietary/vendor/lib64/libqtikeymaster4.so" "$2/vendor/lib64/libqtikeymaster4.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libkeymasterdeviceutils.so" "$2/vendor/lib64/libkeymasterdeviceutils.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libkeymasterutils.so" "$2/vendor/lib64/libkeymasterutils.so"
+copy_file_if_exists "$1/vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libkeymasterprovision.so" "$2/vendor/lib64/libkeymasterprovision.so"
+
+# Optional extra blobs used by older trampoline payloads.
+if [ -d "$1/device/xiaomi/perseus/multirom_enc_blobs" ]; then
+    cp -a "$1/device/xiaomi/perseus/multirom_enc_blobs/." "$2/"
+fi

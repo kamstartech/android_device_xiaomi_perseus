@@ -82,7 +82,7 @@ Create `device/xiaomi/perseus/nethunter/init.chroot.rc`:
 
 ```
 # NetHunter Chroot Installation Service
-service nethunter-chroot-install /vendor/bin/nh-chroot-install
+service nethunter-chroot-install /vendor/bin/nethunter-chroot-install
     class late_start
     user root
     group root
@@ -119,13 +119,13 @@ mka bacon
 adb shell ls -lh /system/etc/nethunter/kalifs.tar.xz
 
 # Check installation status
-adb shell su 0 /vendor/bin/nh-chroot status
+adb shell su 0 /vendor/bin/nethunter-starter status
 
 # View installation log
 adb shell cat /data/local/tmp/nh_chroot_install.log
 
 # Enter chroot (if installed)
-adb shell su 0 /vendor/bin/nh-chroot shell
+adb shell su 0 /vendor/bin/nethunter-starter shell
 ```
 
 ## Building Chroot from Source (Alternative)
@@ -147,7 +147,7 @@ cp output/kalifs-arm64-minimal.tar.xz \
 
 ## Current Implementation
 
-✅ Chroot management scripts installed (`nh-chroot`, `nh-chroot-install`)
+✅ Chroot management scripts installed (`nethunter-starter`, `nethunter-chroot-install`)
 ✅ Scripts integrated in build system
 ✅ Documentation provided
 ⏸️  Chroot embedding disabled by default (user downloads via app)
@@ -177,7 +177,7 @@ adb shell ls -l /system/etc/nethunter/kalifs.tar.xz
 adb shell cat /data/local/tmp/nh_chroot_install.log
 
 # Manually trigger installation
-adb shell su 0 /vendor/bin/nh-chroot-install
+adb shell su 0 /vendor/bin/nethunter-chroot-install
 ```
 
 **Chroot mount fails:**
@@ -186,7 +186,7 @@ adb shell su 0 /vendor/bin/nh-chroot-install
 adb shell su 0 ls -ld /data/local/nhsystem/kali-arm64
 
 # Manually mount
-adb shell su 0 /vendor/bin/nh-chroot start
+adb shell su 0 /vendor/bin/nethunter-starter start
 ```
 
 **Out of space:**

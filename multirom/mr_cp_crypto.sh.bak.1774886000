@@ -1,0 +1,41 @@
+#!/bin/sh
+# $1 - path to top of android build tree
+# $2 - path to /multirom/enc folder in installation zip
+
+DEVICE_PATH="device/xiaomi/perseus"
+
+mkdir -p "$2/vendor/firmware"
+mkdir -p "$2/vendor/lib64/hw"
+
+copy_glob() {
+    src_dir="$1"
+    pattern="$2"
+    dest_dir="$3"
+
+    if [ -d "$src_dir" ]; then
+        for item in "$src_dir"/$pattern; do
+            [ -e "$item" ] || continue
+            cp -a "$item" "$dest_dir/"
+        done
+    fi
+}
+
+copy_file_if_exists() {
+    src_file="$1"
+    dest_dir="$2"
+
+    if [ -f "$src_file" ]; then
+        cp -a "$src_file" "$dest_dir/"
+    fi
+}
+
+copy_glob "$1/${DEVICE_PATH}/recovery/root/vendor/lib64" "*.so" "$2"
+copy_glob "$1/${DEVICE_PATH}/recovery/root/sbin" "*.so" "$2"
+copy_glob "$1/${DEVICE_PATH}/recovery/root/vendor" "compatibility_matrix.xml*" "$2/vendor"
+copy_glob "$1/${DEVICE_PATH}/recovery/root/vendor" "manifest.xml*" "$2/vendor"
+copy_glob "$1/${DEVICE_PATH}/recovery/root/vendor/firmware" "*" "$2/vendor/firmware"
+copy_glob "$1/${DEVICE_PATH}/recovery/root/vendor/lib64/hw" "*" "$2/vendor/lib64/hw"
+
+if [ -d "$1/${DEVICE_PATH}/multirom_enc_blobs" ]; then
+    copy_glob "$1/${DEVICE_PATH}/multirom_enc_blobs" "*" "$2"
+fi

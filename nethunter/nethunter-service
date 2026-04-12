@@ -57,24 +57,8 @@ do_mounts() {
         runcon u:r:su:s0 mount -o remount,suid,exec,dev "$CHROOT"
     fi
 
-    # 2. Simplified Bind Mounts
-    # Note: proc and sys are now mounted from INSIDE the namespace for real PID isolation
-    for m in dev; do
-        [ ! -d "$CHROOT/$m" ] && mkdir -p "$CHROOT/$m"
-        if ! grep -qs "$CHROOT/$m " /proc/mounts; then
-            runcon u:r:su:s0 mount -o bind "/$m" "$CHROOT/$m"
-        fi
-    done
-
-    # 3. THE PTY & SHM FIX
-    # We must mount these from the host context to ensure they are available in the namespace
-    [ ! -d "$CHROOT/dev/shm" ] && mkdir -p "$CHROOT/dev/shm"
-    runcon u:r:su:s0 mount -t tmpfs tmpfs "$CHROOT/dev/shm" -o rw,nosuid,nodev,noexec,mode=1777
-    runcon u:r:su:s0 chmod 1777 "$CHROOT/dev/shm"
-    
-    [ ! -d "$CHROOT/dev/pts" ] && mkdir -p "$CHROOT/dev/pts"
-    runcon u:r:su:s0 mount -t devpts devpts "$CHROOT/dev/pts" -o rw,newinstance,gid=100000,mode=666,ptmxmode=0666
-    runcon u:r:su:s0 chmod 755 "$CHROOT/dev/pts"
+    # 2. /dev, /proc, /sys, /run, /tmp are now mounted from INSIDE the namespace
+    #    by ns-entry.sh for proper isolation. No host bind mounts needed for these.
 
     # Ensure user has a runtime directory with correct ownership
     mkdir -p "$CHROOT/run/user/100000"
@@ -141,6 +125,48 @@ do_detect() {
     chmod 644 "$STATUS_FILE"
 }
 
+# === Cgroup Delegation for NetHunter Pro ===
+# systemd 256+ requires delegated cgroup controllers to manage services.
+# Without delegation, systemd sees empty cgroup.controllers inside the
+# cgroup namespace and ALL services fail with Result=resources.
+#
+# On Android, processes launched via runcon end up in the uid/pid cgroup
+# hierarchy (e.g., /uid_0/pid_1565), NOT in any custom scope we create.
+# So we must cascade pids delegation along the ACTUAL cgroup path where
+# the unshare process will land.
+# Only called for nethunter-pro — other distros use nethunter-init
+# which manages services directly without cgroup support.
+setup_cgroup_delegation() {
+    local cgroup_root="/sys/fs/cgroup"
+
+    # Enable pids controller delegation at the cgroup v2 root
+    runcon u:r:su:s0 sh -c "echo '+pids' > ${cgroup_root}/cgroup.subtree_control" 2>/dev/null
+    if ! grep -q pids "${cgroup_root}/cgroup.subtree_control" 2>/dev/null; then
+        log "Cannot enable pids controller at cgroup root"
+        return 1
+    fi
+
+    # Create a dedicated scope with pids delegation. When unshare -C
+    # runs from this scope, the cgroup namespace root inherits pids.
+    local nh_scope="${cgroup_root}/nethunter-pro.scope"
+    runcon u:r:su:s0 mkdir -p "$nh_scope" 2>/dev/null
+    runcon u:r:su:s0 sh -c "echo '+pids' > ${nh_scope}/cgroup.subtree_control" 2>/dev/null
+
+    # Create a payload cgroup and move THIS shell into it.
+    # The subsequent runcon+unshare fork inherits this cgroup, and with -C
+    # the payload becomes the namespace's cgroup root with pids available.
+    runcon u:r:su:s0 mkdir -p "${nh_scope}/payload" 2>/dev/null
+    echo $$ > "${nh_scope}/payload/cgroup.procs" 2>/dev/null
+
+    if grep -q pids "${nh_scope}/payload/cgroup.controllers" 2>/dev/null; then
+        log "Cgroup pids delegated at ${nh_scope}/payload (shell $$)"
+        return 0
+    fi
+
+    log "WARNING: Cgroup pids not available in payload"
+    return 1
+}
+
 # === Start Namespace ===
 start_namespace() {
     # Check if already running
@@ -177,8 +203,68 @@ start_namespace() {
 
     log "Starting ${DISTRO_NAME} namespace..."
 
-    # Create nethunter-init script (Real PID 1 - Native Wayland)
-    log "Updating nethunter-init script for ${DISTRO_NAME} with Native Wayland Phosh..."
+    # Detect if using systemd or custom nethunter-init
+    USING_SYSTEMD=0
+    case "$DISTRO_INIT" in
+        /sbin/init|/lib/systemd/systemd|/usr/lib/systemd/systemd)
+            if [ -L "$CHROOT/sbin/init" ] && readlink "$CHROOT/sbin/init" | grep -q systemd; then
+                USING_SYSTEMD=1
+            elif [ "$DISTRO_INIT" != "/sbin/init" ]; then
+                USING_SYSTEMD=1
+            fi
+            ;;
+    esac
+
+    # NetHunter Pro (variant=pro) always uses systemd — override the detection
+    # which may fail when distros.conf uses the short form "init=systemd"
+    if [ "$DISTRO_VARIANT" = "pro" ]; then
+        USING_SYSTEMD=1
+    fi
+
+    if [ "$USING_SYSTEMD" = "1" ]; then
+        log "Configuring systemd-based init for ${DISTRO_NAME}..."
+
+        # Create phosh.service drop-in with HybridOS environment
+        mkdir -p "$CHROOT/etc/systemd/system/phosh.service.d"
+        cat > "$CHROOT/etc/systemd/system/phosh.service.d/nethunter.conf" << 'SYSEOF'
+[Unit]
+# Remove VT/tty conditions — we run in a namespace without real VTs
+ConditionPathExists=
+
+[Service]
+# HybridOS environment: headless display + libinput for touch
+Environment=WLR_BACKENDS=headless,libinput
+Environment=WLR_LIBINPUT_NO_DEVICES=1
+Environment=WLR_HEADLESS_OUTPUTS=1
+Environment=WLR_LOG=debug
+Environment=PHOC_DEBUG=auto-maximize
+# Override TTY settings — no real VTs in namespace
+TTYPath=
+TTYReset=no
+TTYVHangup=no
+TTYVTDisallocate=no
+StandardInput=null
+# Remove chvt command (no VT switching)
+ExecStartPost=
+SYSEOF
+
+        # Enable phosh.service if not already enabled
+        mkdir -p "$CHROOT/etc/systemd/system/graphical.target.wants"
+        ln -sf /lib/systemd/system/phosh.service "$CHROOT/etc/systemd/system/graphical.target.wants/phosh.service" 2>/dev/null
+
+        # Tell systemd it's running in a container (prevents hardware probing issues)
+        mkdir -p "$CHROOT/etc/systemd/system.conf.d"
+        cat > "$CHROOT/etc/systemd/system.conf.d/nethunter.conf" << 'SYSCONF'
+[Manager]
+DefaultEnvironment=container=nethunter
+SYSCONF
+
+        log "Systemd phosh.service configured with HybridOS overrides"
+    else
+        # Create nethunter-init script (Custom PID 1 - Native Wayland)
+        log "Updating nethunter-init script for ${DISTRO_NAME} with Native Wayland Phosh..."
+    fi
+
     mkdir -p "$CHROOT/usr/local/sbin"
     cat > "$CHROOT/usr/local/sbin/nethunter-init" << 'INITEOF'
 #!/bin/bash
@@ -237,6 +323,8 @@ fi
 hostname nethunter 2>/dev/null || true
 
 # 0. System Foundation
+# Prevent mount propagation back to Android host
+mount --make-rprivate / 2>/dev/null
 mount -t proc proc /proc
 mount -t sysfs sys /sys
 mkdir -p /dev/shm && mount -t tmpfs tmpfs /dev/shm -o rw,nosuid,nodev,noexec,mode=1777
@@ -579,17 +667,236 @@ INITEOF
     runcon u:r:su:s0 mount --make-rprivate /
 
     # Use our static unshare_nh which supports all namespace flags including -C (cgroup)
-    # Flags: -m mount, -p pid, -u uts, -i ipc, -C cgroup, -f fork
-    # Note: -n (net) is omitted — chroot needs Android's network stack
-    # If kernel doesn't support a flag, fall back gracefully
+    # Flags: -m mount, -p pid, -u uts, -i ipc, -f fork
+    # Note: -n (net) omitted — chroot needs Android's network stack
     UNSHARE_BIN="/system/bin/unshare_nh"
-    UNSHARE_FLAGS="-m -p -u -i -C -f"
+    UNSHARE_FLAGS="-m -p -u -i -f"
+
+    # Detect if the distro needs cgroup namespace isolation.
+    # systemd 256+ (e.g. Kali 2025 with systemd 259) requires its own cgroup root
+    # to create system.slice. Without -C, it inherits Android's cgroup tree
+    # (uid_X/pid_Y/init.scope) and cannot manage the hierarchy → all services
+    # fail with Result=resources.
+    # Older systemd (e.g. SailfishOS 238) works without -C.
+    INIT_PATH=""
+    if [ -f "$CHROOT/sbin/preinit" ]; then
+        INIT_PATH="/sbin/preinit"
+    elif [ -L "$CHROOT/sbin/init" ] || [ -f "$CHROOT/sbin/init" ]; then
+        INIT_PATH="/sbin/init"
+    fi
+    # Check systemd version to decide on cgroup namespace
+    SYSTEMD_VER=0
+    if [ -x "$CHROOT/usr/lib/systemd/systemd" ]; then
+        SYSTEMD_VER=$(runcon u:r:su:s0 /system/bin/chroot "$CHROOT" /usr/lib/systemd/systemd --version 2>/dev/null | head -1 | awk '{print $2}')
+        SYSTEMD_VER=${SYSTEMD_VER:-0}
+    fi
+    if [ "$SYSTEMD_VER" -ge 256 ] 2>/dev/null; then
+        log "systemd $SYSTEMD_VER detected — enabling cgroup namespace (-C)"
+        UNSHARE_FLAGS="-m -p -u -i -C -f"
+    else
+        log "systemd $SYSTEMD_VER (or non-systemd) — no cgroup namespace"
+    fi
+
     if ! runcon u:r:su:s0 $UNSHARE_BIN $UNSHARE_FLAGS -- /system/bin/echo "ns_test" > /dev/null 2>&1; then
         log "Full namespace isolation not supported, falling back to mount+pid only"
         UNSHARE_FLAGS="-m -p -f"
     fi
 
-    runcon u:r:su:s0 $UNSHARE_BIN $UNSHARE_FLAGS -- /system/bin/chroot "$CHROOT" "$DISTRO_INIT" > "$CHROOT/var/log/namespace-boot.log" 2>&1 &
+    # NetHunter Pro (variant=pro): keep -C for cgroup isolation but skip
+    # controller delegation — ns-entry.sh pre-creates the cgroup hierarchy
+    # instead, working around kernel 4.9's immature cgroup v2 delegation.
+    # (No action needed here — -C stays enabled from systemd version check)
+
+    # Create namespace entry script that mounts /proc and /sys before running init
+    # Systemd and nethunter-init both need these — mount them after unshare
+    # creates the new PID/mount namespace but before init starts
+    cat > "$CHROOT/usr/local/sbin/ns-entry.sh" << 'NSEOF'
+#!/bin/sh
+# HybridOS Namespace Entry - Dynamic init for any Linux distribution
+# Detects the OS environment and adapts accordingly.
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+LOG=/var/log/ns-entry.log
+log() { echo "[ns-entry] $(date '+%H:%M:%S') $*" >> $LOG; }
+
+log "PID=$$ starting namespace entry"
+
+# --- Phase 0: Prevent mount propagation back to Android host ---
+# Without this, mounting /proc and /sys inside the namespace can leak
+# back to Android via shared mount propagation, corrupting the host's
+# /proc (breaks linker, logcat, and eventually crashes system_server).
+mount --make-rprivate / 2>/dev/null
+log "Mount propagation set to rprivate"
+
+# --- Phase 1: Minimal filesystem mounts ---
+# Only mount what the OS's own init doesn't handle.
+# Some inits (preinit, systemd) re-mount these themselves,
+# but they need /proc at minimum to function.
+
+mount -t proc proc /proc 2>/dev/null
+# Mount sysfs rw — systemd needs rw access for cgroup mounts.
+# rprivate prevents mount propagation back to Android host.
+# Without rprivate, sysfs writes would trigger kernel uevents on
+# the shared netlink socket, crashing Android's UEventObserver.
+mount -t sysfs sys /sys 2>/dev/null
+
+# /dev: mount as tmpfs and populate essential nodes.
+# We cannot use devtmpfs (kernel singleton shared with Android host).
+mount -t tmpfs tmpfs /dev -o mode=0755 2>/dev/null
+mkdir -p /dev/pts /dev/shm /dev/mqueue
+
+# Essential device nodes every Linux userspace expects
+for node in "null c 1 3 0666" "zero c 1 5 0666" "full c 1 7 0666" \
+            "random c 1 8 0666" "urandom c 1 9 0666" "tty c 5 0 0666" \
+            "tty0 c 4 0 0620" "tty1 c 4 1 0620" "tty7 c 4 7 0620" \
+            "ptmx c 5 2 0666"; do
+    set -- $node
+    mknod -m "$4" "/dev/$1" $2 $3 2>/dev/null
+done
+
+# Console: real device unavailable in namespace, redirect to null
+ln -sf /dev/null /dev/console
+# Standard fd symlinks
+ln -sf /proc/self/fd /dev/fd
+ln -sf /proc/self/fd/0 /dev/stdin
+ln -sf /proc/self/fd/1 /dev/stdout
+ln -sf /proc/self/fd/2 /dev/stderr
+
+mount -t devpts devpts /dev/pts -o newinstance,gid=5,mode=620,ptmxmode=666 2>/dev/null
+mount -t tmpfs tmpfs /dev/shm -o mode=1777,nosuid,nodev 2>/dev/null
+
+# /run and /tmp: always mount fresh (init expects them empty)
+mount -t tmpfs tmpfs /run -o mode=0755,nosuid,nodev 2>/dev/null
+mount -t tmpfs tmpfs /tmp -o mode=1777,nosuid,nodev 2>/dev/null
+
+# cgroup: Mount cgroup2 for systemd, then pre-create the hierarchy it needs.
+# Kernel 4.9's cgroup v2 namespace can't propagate controllers via subtree_control
+# to child namespaces, but if we set up subtree_control BEFORE systemd starts
+# (while PID 1 is the only process and we've moved it to init.scope), systemd
+# will find controllers available in the directories it creates.
+mkdir -p /sys/fs/cgroup 2>/dev/null
+mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null
+
+# Move PID 1 (us) to init.scope so root cgroup has no direct processes,
+# then enable pids delegation before systemd creates its hierarchy.
+if grep -q pids /sys/fs/cgroup/cgroup.controllers 2>/dev/null; then
+    mkdir -p /sys/fs/cgroup/init.scope 2>/dev/null
+    echo 1 > /sys/fs/cgroup/init.scope/cgroup.procs 2>/dev/null
+    echo "+pids" > /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null
+    if grep -q pids /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null; then
+        log "Cgroup: pids delegated at root (kernel 4.9)"
+    else
+        log "Cgroup: could not delegate pids at root"
+    fi
+else
+    log "Cgroup: no controllers available"
+fi
+
+# /dev/kmsg: needed by journald for kernel log forwarding.
+# Create as a char device (1, 11) — if the kernel blocks access,
+# journald falls back gracefully.
+mknod -m 0600 /dev/kmsg c 1 11 2>/dev/null
+
+# --- Phase 2: Environment setup ---
+# Clean Android environment that leaks through unshare/chroot.
+# systemd and services don't need Android classpaths/paths.
+unset LD_PRELOAD
+unset BOOTCLASSPATH DEX2OATBOOTCLASSPATH SYSTEMSERVERCLASSPATH
+unset STANDALONE_SYSTEMSERVER_JARS
+unset ANDROID_ROOT ANDROID_DATA ANDROID_ASSETS ANDROID_STORAGE
+unset ANDROID_ART_ROOT ANDROID_I18N_ROOT ANDROID_TZDATA_ROOT
+unset ANDROID_BOOTLOGO ANDROID_SOCKET_zygote
+unset EXTERNAL_STORAGE DOWNLOAD_CACHE ASEC_MOUNTPOINT
+export container=nethunter
+export SYSTEMD_LOG_LEVEL=debug
+
+# --- Phase 3: Detect OS and mask conflicting services ---
+DISTRO_ID="unknown"
+if [ -f /etc/os-release ]; then
+    . /etc/os-release
+    DISTRO_ID="${ID:-unknown}"
+fi
+log "Detected OS: $DISTRO_ID ($PRETTY_NAME)"
+
+# Mask hardware services that fight with Android for shared resources.
+# Done via /run (tmpfs) so rootfs is untouched — native boot keeps all services.
+MASK_DIR=/run/systemd/system
+mkdir -p "$MASK_DIR"
+
+# Common masks: all distros need these when running alongside Android
+for svc in \
+    systemd-udevd.service systemd-udevd-kernel.socket systemd-udevd-control.socket \
+    bluetooth.service; do
+    ln -sf /dev/null "$MASK_DIR/$svc"
+done
+
+# Per-distro masks: each OS ships different hardware services
+case "$DISTRO_ID" in
+    sailfishos)
+        for svc in \
+            usb-moded.service \
+            connman.service connman-vpn.service \
+            ofono.service \
+            sensorfwd.service \
+            bluebinder.service \
+            nfcd.service \
+            mce.service \
+            droid-hal-init.service droid-late-start.service; do
+            ln -sf /dev/null "$MASK_DIR/$svc"
+        done
+        ;;
+    kali)
+        for svc in \
+            NetworkManager.service NetworkManager-wait-online.service \
+            ModemManager.service \
+            mobile-usb-gadget.service \
+            droid-juicer.service \
+            pd-mapper.service qrtr-ns.service rmtfs.service tqftpserv.service \
+            bootmac-bluetooth.service \
+            avahi-daemon.service avahi-daemon.socket \
+            systemd-journald-audit.socket \
+            systemd-modules-load.service \
+            systemd-sysctl.service \
+            plymouth-quit.service plymouth-quit-wait.service plymouth-read-write.service \
+            console-getty.service console-setup.service keyboard-setup.service \
+            qcom-modem-setup.service; do
+            ln -sf /dev/null "$MASK_DIR/$svc"
+        done
+        ;;
+esac
+log "Masked hardware services for Android coexistence ($DISTRO_ID)"
+
+# --- Phase 4: Select and exec init ---
+# Priority: preinit (SailfishOS) > /sbin/init (standard) > systemd direct > sh
+INIT=""
+for candidate in /sbin/preinit /sbin/init /usr/lib/systemd/systemd /bin/sh; do
+    if [ -x "$candidate" ]; then
+        INIT="$candidate"
+        break
+    fi
+done
+
+if [ -z "$INIT" ]; then
+    log "FATAL: No usable init found"
+    exit 1
+fi
+
+log "Selected init: $INIT"
+
+# For systemd: log to kmsg for dmesg visibility + file for debug
+case "$INIT" in
+    */systemd)
+        exec $INIT --log-target=kmsg --log-level=debug --unit=multi-user.target 2>> $LOG
+        ;;
+    *)
+        exec $INIT 2>> $LOG
+        ;;
+esac
+NSEOF
+    chmod +x "$CHROOT/usr/local/sbin/ns-entry.sh"
+
+    runcon u:r:su:s0 $UNSHARE_BIN $UNSHARE_FLAGS -- /system/bin/chroot "$CHROOT" /usr/local/sbin/ns-entry.sh > "$CHROOT/var/log/namespace-boot.log" 2>&1 &
     MAIN_PID=$!
     
     # Start the Virtual Touch Input Daemon
@@ -626,6 +933,14 @@ stop_namespace() {
     fi
 
     rm -f "$PID_FILE"
+
+    # Unmount all chroot mounts (reverse order)
+    for m in system vendor sdcard dev/dri dev/pts dev/shm dev proc sys ""; do
+        umount -l "$CHROOT/$m" 2>/dev/null
+    done
+    # Unmount the base bind mount
+    distro_umount
+
     log "${DISTRO_NAME} namespace stopped."
     do_detect
 }

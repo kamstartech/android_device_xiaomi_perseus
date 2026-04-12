@@ -1,0 +1,15 @@
+# Perseus (Mi MIX 3) recovery init — device-specific setup only.
+# Crypto service orchestration is handled entirely by init.recovery.qcom.rc
+# via property triggers. Do NOT define or start crypto services here.
+
+on fs
+    # Wait for the bootdevice symlink
+    wait /dev/block/platform/soc/${ro.boot.bootdevice}
+    symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
+
+    # Ensure crypto device nodes have correct permissions before qseecomd starts
+    chmod 0660 /dev/qseecom
+    chown system drmrpc /dev/qseecom
+    chmod 0664 /dev/ion
+    chown system system /dev/ion
+    install_keyring

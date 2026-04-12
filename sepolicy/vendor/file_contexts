@@ -13,6 +13,8 @@
 # NetHunter data directories
 /data/local/nhsystem(/.*)?            u:object_r:shell_data_file:s0
 /data/local/tmp/nethunter.*           u:object_r:shell_data_file:s0
+/data/\.stowaway(/.*)?                u:object_r:shell_data_file:s0
+/data/rootfs(/.*)?                    u:object_r:shell_data_file:s0
 
 # Cache boot mode flag
 /cache/nethunter(/.*)?                u:object_r:cache_file:s0

@@ -33,7 +33,6 @@ PRODUCT_ENFORCE_RRO_EXCLUDED_OVERLAYS += \
 # Permissions
 PRODUCT_COPY_FILES += \
     device/xiaomi/perseus/recovery/root/sbin/busybox:$(TARGET_COPY_OUT_RECOVERY)/root/sbin/busybox \
-    $(LOCAL_PATH)/recovery/root/sbin/kali_switch.sh:$(TARGET_COPY_OUT_RECOVERY)/root/sbin/kali_switch.sh \
     frameworks/native/data/etc/android.hardware.nfc.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.xml \
     frameworks/native/data/etc/android.hardware.nfc.hce.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hce.xml \
     frameworks/native/data/etc/android.hardware.nfc.hcef.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.nfc.hcef.xml \
@@ -41,6 +40,54 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.hardware.sensor.hifi_sensors.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.hardware.sensor.hifi_sensors.xml \
     frameworks/native/data/etc/com.android.nfc_extras.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/com.android.nfc_extras.xml \
     frameworks/native/data/etc/com.nxp.mifare.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/com.nxp.mifare.xml
+
+# Crypto for Recovery (Offline Decryption)
+PRODUCT_COPY_FILES += \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/bin/qseecomd:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/bin/qseecomd \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/bin/hw/android.hardware.gatekeeper@1.0-service-qti:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/bin/hw/android.hardware.gatekeeper@1.0-service-qti \
+    vendor/xiaomi/perseus/proprietary/vendor/bin/hw/android.hardware.keymaster@4.0-service-qti:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/bin/hw/android.hardware.keymaster@4.0-service-qti \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libQSEEComAPI.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libQSEEComAPI.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libdiag.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libdiag.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libdrmfs.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libdrmfs.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libdrmtime.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libdrmtime.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libqisl.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libqisl.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/librpmb.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/librpmb.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libspcom.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libspcom.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libspl.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libspl.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libssd.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libssd.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libStDrvInt.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libStDrvInt.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libtime_genoff.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libtime_genoff.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/hw/android.hardware.gatekeeper@1.0-impl-qti.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/hw/android.hardware.gatekeeper@1.0-impl-qti.so \
+    vendor/xiaomi/perseus/proprietary/vendor/lib64/libqtikeymaster4.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libqtikeymaster4.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libkeymasterdeviceutils.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libkeymasterdeviceutils.so \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/lib64/libkeymasterutils.so:$(TARGET_COPY_OUT_RECOVERY)/root/vendor/lib64/libkeymasterutils.so
+
+# /sbin/ copies — init.recovery.qcom.rc expects all crypto service binaries here.
+# Vendor prebuilts: same ELF as /vendor/bin/ above, just at the /sbin/ path the RC references.
+PRODUCT_COPY_FILES += \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/bin/qseecomd:$(TARGET_COPY_OUT_RECOVERY)/root/sbin/qseecomd \
+    vendor/xiaomi/sdm845-common/proprietary/vendor/bin/hw/android.hardware.gatekeeper@1.0-service-qti:$(TARGET_COPY_OUT_RECOVERY)/root/sbin/android.hardware.gatekeeper@1.0-service-qti \
+    vendor/xiaomi/perseus/proprietary/vendor/bin/hw/android.hardware.keymaster@4.0-service-qti:$(TARGET_COPY_OUT_RECOVERY)/root/sbin/android.hardware.keymaster@4.0-service-qti
+
+# System crypto binaries for recovery.
+# $(TARGET_OUT_EXECUTABLES) is a Make variable that soong_filesystem_creator cannot
+# resolve at Soong analysis time (Android 15+), so PRODUCT_COPY_FILES with output-dir
+# sources is rejected. Use PRODUCT_PACKAGES instead — Soong resolves module names
+# and, for modules with recovery_available:true, includes them in the recovery image.
+PRODUCT_PACKAGES += \
+    hwservicemanager \
+    servicemanager \
+    vold \
+    vdc \
+    keystore2 \
+    libdm \
+    libext4_utils \
+    libf2fs_sparseblock \
+    libhidlbase \
+    libhwbinder \
+    libkeyutils \
+    libvndksupport \
+    libutils
 
 # NetHunter integration
 $(call inherit-product, device/xiaomi/perseus/nethunter/nethunter.mk)
@@ -54,12 +101,13 @@ PRODUCT_PACKAGES += \
 
 # Recovery (NetHunter-enabled)
 PRODUCT_PACKAGES += \
-    librecovery_perseus
+    librecovery_ui_perseus \
+    libfscrypt
 
-# MultiROM files (disabled - files missing)
-#    $(LOCAL_PATH)/multirom/mrom.fstab:$(TARGET_COPY_OUT_RECOVERY)/root/mrom.fstab \
-#    $(LOCAL_PATH)/multirom/mr_init_devices.c:$(TARGET_COPY_OUT_RECOVERY)/root/mr_init_devices.c \
-#    $(LOCAL_PATH)/multirom/mr_hooks.c:$(TARGET_COPY_OUT_RECOVERY)/root/mr_hooks.c
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/multirom/mrom.fstab:$(TARGET_COPY_OUT_RECOVERY)/root/mrom.fstab \
+    $(LOCAL_PATH)/multirom/mr_init_devices.c:$(TARGET_COPY_OUT_RECOVERY)/root/mr_init_devices.c \
+    $(LOCAL_PATH)/multirom/mr_hooks.c:$(TARGET_COPY_OUT_RECOVERY)/root/mr_hooks.c
 
 # Audio
 PRODUCT_COPY_FILES += \
@@ -84,7 +132,8 @@ PRODUCT_PACKAGES += \
 
 # Device init scripts
 PRODUCT_PACKAGES += \
-    init.target.rc
+    init.target.rc \
+    init.hybridos.rc
 
 # GPS
 PRODUCT_PACKAGES += \
@@ -118,9 +167,17 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     DeviceSettings
 
+# MultiROM system binaries (system partition counterparts to recovery variants)
+PRODUCT_PACKAGES += \
+    multirom_system \
+    trampoline_system \
+    multirom_etc_symlink \
+    toybox_etc_symlink
+
 # Soong namespaces
 PRODUCT_SOONG_NAMESPACES += \
-    $(LOCAL_PATH)
+    $(LOCAL_PATH) \
+    system/extras/multirom/trampoline
 
 # WiFi
 PRODUCT_PACKAGES += \
@@ -129,12 +186,12 @@ PRODUCT_PACKAGES += \
 # Disable virtualization modules that fail to build
 PRODUCT_PACKAGES_EXCLUDE += \
     microdroid_kernel_signed \
-    microdroid_kernel_16k_signed
+    microdroid_kernel_16k_signed \
+    LineageSetupWizard
 PRODUCT_PACKAGES := $(filter-out Gallery2,$(PRODUCT_PACKAGES))
 
-# GApps Integration - DISABLED: Current GApps are for Android 8.1, incompatible with Android 15
-# To enable GApps, update vendor/gapps with Android 15 compatible GApps (MindTheGapps 15.x or NikGapps 15.x)
-# $(call inherit-product-if-exists, vendor/gapps/arm64/arm64-vendor.mk)
+# GApps Integration - MindTheGapps 15.0.0 arm64
+$(call inherit-product-if-exists, vendor/gapps/arm64/arm64-vendor.mk)
 
 # Disable uses-library check for prebuilt GApps
 PRODUCT_BROKEN_VERIFY_USES_LIBRARIES := true

@@ -1,0 +1,111 @@
+[
+  {
+    "id": "ubuntu",
+    "name": "Ubuntu",
+    "tagline": "Noble Numbat 24.04",
+    "kernel": "4.19+ / 6.x / Halium",
+    "rating": "4.9",
+    "initial": "U",
+    "url": "https://cdimage.ubuntu.com/ubuntu-base/noble/daily/current/noble-base-arm64.tar.gz",
+    "archive_format": "tar.gz",
+    "size_mb": 30,
+    "sha256": "VERIFIED_ON_FLIGHT",
+    "description": "Standard Ubuntu rootfs. Select between a high-performance desktop chroot or a mobile-optimized Ubuntu Touch environment.",
+    "variants": [
+      {
+        "name": "Ubuntu Desktop (ARM64)",
+        "id": "ubuntu-desktop",
+        "url": "https://cdimage.ubuntu.com/ubuntu-base/noble/daily/current/noble-base-arm64.tar.gz",
+        "format": "tar.gz",
+        "size_mb": 30,
+        "sha256": "VERIFIED_BY_BUILD"
+      },
+      {
+        "name": "Ubuntu Touch (Halium)",
+        "id": "ubuntu-touch",
+        "url": "https://cdimage.ubuntu.com/ubuntu-touch/focal/daily/current/focal-preinstalled-touch-arm64.tar.gz",
+        "format": "tar.gz",
+        "size_mb": 650,
+        "sha256": "VERIFIED_BY_BUILD"
+      }
+    ]
+  },
+  {
+    "id": "sailfish",
+    "name": "SailfishOS",
+    "tagline": "Pure SDK Target",
+    "kernel": "4.9+ Hybris",
+    "rating": "4.8",
+    "initial": "S",
+    "url": "https://releases.sailfishos.org/sdk/targets/Sailfish_OS-latest-Sailfish_SDK_Target-aarch64.tar.7z",
+    "archive_format": "tar.7z",
+    "size_mb": 170,
+    "sha256": "VERIFIED_BY_BUILD",
+    "description": "Official Sailfish OS SDK Target rootfs. Provides the pure userspace environment required for hardware adaptation."
+  },
+  {
+    "id": "kali",
+    "name": "Kali NetHunter",
+    "tagline": "Advanced Pentesting",
+    "kernel": "Shared/Namespace",
+    "rating": "5.0",
+    "initial": "K",
+    "url": "https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-full-arm64.tar.xz",
+    "archive_format": "tar.xz",
+    "size_mb": 2300,
+    "sha256": "VERIFIED_BY_BUILD",
+    "description": "The world's most advanced mobile penetration testing platform, now running in a fully isolated Linux namespace on HybridOS."
+  },
+  {
+    "id": "debian",
+    "name": "Debian",
+    "tagline": "The Debian Way",
+    "kernel": "6.6 Mainline",
+    "rating": "4.7",
+    "initial": "D",
+    "url": "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-arm64.tar.xz",
+    "archive_format": "tar.xz",
+    "size_mb": 260,
+    "sha256": "VERIFIED_BY_BUILD",
+    "description": "Brings the stability and massive repository of Debian to mobile devices. Ideal for users who want a standard Linux experience."
+  },
+  {
+    "id": "arch_arm",
+    "name": "Arch Linux ARM",
+    "tagline": "Bleeding Edge Speed",
+    "kernel": "Mainline Ready",
+    "rating": "4.9",
+    "initial": "A",
+    "url": "http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz",
+    "archive_format": "tar.gz",
+    "size_mb": 980,
+    "sha256": "VERIFIED_BY_BUILD",
+    "description": "A lightweight and flexible distribution. Access the software via the legendary Arch User Repository (AUR)."
+  },
+  {
+    "id": "manjaro",
+    "name": "Manjaro ARM",
+    "tagline": "Arch made Simple",
+    "kernel": "6.1 Mainline",
+    "rating": "4.8",
+    "initial": "M",
+    "url": "https://github.com/manjaro-arm/rootfs/releases/download/20260302/Manjaro-ARM-aarch64-latest.tar.gz",
+    "archive_format": "tar.gz",
+    "size_mb": 210,
+    "sha256": "VERIFIED_BY_BUILD",
+    "description": "Offers the power of Arch Linux with a more user-friendly setup. Comes with Phosh or Plasma Mobile pre-configured."
+  },
+  {
+    "id": "fedora",
+    "name": "Fedora",
+    "tagline": "Enterprise Security",
+    "kernel": "6.5+ Mainline",
+    "rating": "4.6",
+    "initial": "F",
+    "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/41/Workstation/aarch64/images/Fedora-Workstation-41-1.4.aarch64.raw.xz",
+    "archive_format": "raw.xz",
+    "size_mb": 3000,
+    "sha256": "VERIFIED_BY_BUILD",
+    "description": "Focuses on modern tech stacks like Wayland and PipeWire, with first-class SELinux integration for maximum security."
+  }
+]

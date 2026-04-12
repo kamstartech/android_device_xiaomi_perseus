@@ -1,0 +1,6 @@
+#!/system/bin/sh
+# NetHunter Main Installer Wrapper
+# This script is a wrapper for nethunter-chroot-install to provide a consistent interface
+# for both the Android app and CLI users.
+
+/system/bin/nethunter-chroot-install "$@"

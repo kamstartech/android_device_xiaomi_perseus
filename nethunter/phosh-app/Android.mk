@@ -23,9 +23,14 @@ include $(BUILD_PREBUILT)
 $(phosh_apk):
 	@echo "Building PhoshApp with Gradle..."
 	@mkdir -p $(dir $@)
+	@mkdir -p $(abspath $(phosh_out))/.gradle
+	@echo "Copying Gradle caches to avoid RO filesystem and offline network errors..."
+	@cp -au $$HOME/.gradle/wrapper $(abspath $(phosh_out))/.gradle/ 2>/dev/null || true
+	@cp -au $$HOME/.gradle/caches $(abspath $(phosh_out))/.gradle/ 2>/dev/null || true
 	cd $(PHOSH_APP_PATH) && \
+	HOME=$(abspath $(phosh_out)) \
 	ANDROID_HOME=$(ANDROID_HOME) \
-	GRADLE_USER_HOME=$(abspath $(phosh_out))/gradle_home \
-	./gradlew assembleRelease --no-daemon \
+	GRADLE_USER_HOME=$(abspath $(phosh_out))/.gradle \
+	./gradlew assembleRelease --offline --no-daemon \
 		-PbuildDir=$(abspath $(phosh_out))/gradle_build 2>&1
 	cp $$(find $(phosh_out)/gradle_build/outputs/apk/release -name "*.apk" | head -n 1) $@

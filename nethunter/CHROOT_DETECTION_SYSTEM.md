@@ -6,8 +6,8 @@ A comprehensive system to **detect, monitor, and display** the NetHunter chroot 
 ## Components Created
 
 ### 1. Detection Script ✅
-**File**: `nh-detect`
-**Location**: `/vendor/bin/nh-detect` (after build)
+**File**: `nethunter-service detect`
+**Location**: `/vendor/bin/nethunter-service detect` (after build)
 
 **Features:**
 - Detects if chroot is installed
@@ -20,13 +20,13 @@ A comprehensive system to **detect, monitor, and display** the NetHunter chroot 
 **Usage:**
 ```bash
 # Full status display
-nh-detect
+nethunter-service detect
 
 # Quick status only
-nh-detect quick
+nethunter-service detect quick
 
 # Set properties only (no output)
-nh-detect props
+nethunter-service detect props
 ```
 
 ### 2. Boot Service ✅
@@ -82,7 +82,7 @@ getprop nethunter.status
 ### Method 1: Command Line
 ```bash
 # Full detailed status
-adb shell su 0 nh-detect
+adb shell su 0 nethunter-service detect
 
 # Output example:
 ════════════════════════════════════════════════
@@ -106,8 +106,8 @@ Available NetHunter Tools:
 
 Quick Commands:
 ─────────────────────────────────────────────
-  $ nh-chroot shell          # Enter Kali Linux
-  $ nh-chroot stop           # Unmount chroot
+  $ nethunter-starter shell          # Enter Kali Linux
+  $ nethunter-starter stop           # Unmount chroot
 ```
 
 ### Method 2: System Properties
@@ -167,12 +167,12 @@ NOT INSTALLED   - No chroot found
 ### During Boot:
 1. System boots
 2. `nethunter-detect` service starts
-3. Runs `nh-detect props` (silent mode)
+3. Runs `nethunter-service detect props` (silent mode)
 4. Sets all system properties
 5. Creates status file
 
 ### When Chroot Changes:
-1. User runs `nh-chroot start`
+1. User runs `nethunter-starter start`
 2. Init system detects property change
 3. Updates `nethunter.status` property
 4. Apps/tiles can react to change
@@ -196,7 +196,7 @@ done
 
 ### 1. Quick Status Check
 ```bash
-$ nh-detect quick
+$ nethunter-service detect quick
 Status: READY
 ```
 
@@ -213,11 +213,11 @@ fi
 
 if [ "$(getprop nethunter.chroot.mounted)" != "true" ]; then
     echo "Starting chroot..."
-    nh-chroot start
+    nethunter-starter start
 fi
 
 # Now run your tools
-nh-chroot shell -c "aircrack-ng --help"
+nethunter-starter shell -c "aircrack-ng --help"
 ```
 
 ### 3. System Monitoring
@@ -272,13 +272,13 @@ ls -la /data/local/nhsystem
 # - Wrong permissions
 
 # Fix: Reinstall chroot
-nh-chroot-install
+nethunter-chroot-install
 ```
 
 ### Properties Not Set
 ```bash
 # Manually run detection
-nh-detect props
+nethunter-service detect props
 
 # Check if service is running
 getprop | grep nethunter
@@ -290,7 +290,7 @@ setprop ctl.restart nethunter-detect
 ### Status File Missing
 ```bash
 # Recreate
-nh-detect props
+nethunter-service detect props
 
 # Check permissions
 ls -la /data/local/.nethunter_status
@@ -316,12 +316,12 @@ nethunter.chroot.auto_start   # Auto-mount on boot
 ## Files Modified
 
 ### New Files:
-1. `device/xiaomi/perseus/nethunter/scripts/nh-detect`
+1. `device/xiaomi/perseus/nethunter/scripts/nethunter-service detect`
 2. `device/xiaomi/perseus/nethunter/init/nethunter-detect.rc`
 
 ### Modified Files:
 1. `device/xiaomi/perseus/nethunter/nethunter.mk`
-   - Added nh-detect script
+   - Added nethunter-service detect script
    - Added nethunter-detect.rc init service
 
 ## Build Integration
@@ -329,7 +329,7 @@ nethunter.chroot.auto_start   # Auto-mount on boot
 After next ROM build, the system will have:
 
 ```
-/vendor/bin/nh-detect                    # Detection script
+/vendor/bin/nethunter-service detect                    # Detection script
 /vendor/etc/init/nethunter-detect.rc     # Boot service
 /data/local/.nethunter_status            # Status file (created at boot)
 ```
@@ -343,7 +343,7 @@ After next ROM build, the system will have:
 adb shell getprop nethunter.status
 
 # 3. Run manual detection
-adb shell su 0 nh-detect
+adb shell su 0 nethunter-service detect
 
 # 4. If chroot exists, should show:
 #    ✓ Chroot directory exists
@@ -352,7 +352,7 @@ adb shell su 0 nh-detect
 
 # 5. If no chroot:
 #    ✗ Chroot not found
-#    Quick Commands: nh-chroot-install
+#    Quick Commands: nethunter-chroot-install
 ```
 
 ## Summary

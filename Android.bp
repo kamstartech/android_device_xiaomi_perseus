@@ -6,3 +6,16 @@ install_symlink {
     installed_location: "etc/gps.conf",
     symlink_target: "/vendor/etc/gps.conf",
 }
+
+// MultiROM trampoline needs to find multirom + toybox in /system/etc/multirom/
+install_symlink {
+    name: "multirom_etc_symlink",
+    installed_location: "etc/multirom/multirom",
+    symlink_target: "/system/bin/multirom",
+}
+
+install_symlink {
+    name: "toybox_etc_symlink",
+    installed_location: "etc/multirom/toybox",
+    symlink_target: "/system/bin/toybox",
+}

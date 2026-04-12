@@ -1,0 +1,20 @@
+// Copyright (C) 2025 Custom Recovery Project
+
+package {
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+filegroup {
+    name: "mr_init_devices_perseus",
+    srcs: ["mr_init_devices.c"],
+}
+
+filegroup {
+    name: "mr_hooks_perseus",
+    srcs: ["mr_hooks.cpp"],
+}
+
+filegroup {
+    name: "mr_fake_properties_perseus",
+    srcs: ["mr_fake_properties.c"],
+}

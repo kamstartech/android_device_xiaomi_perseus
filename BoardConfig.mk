@@ -15,6 +15,8 @@ DEVICE_PATH := device/xiaomi/perseus
 # Assert
 TARGET_OTA_ASSERT_DEVICE := perseus
 
+BOARD_KERNEL_CMDLINE += androidboot.loglevel=7
+
 # Display
 TARGET_SCREEN_DENSITY := 440
 
@@ -45,7 +47,7 @@ TARGET_VENDOR_PROP += $(DEVICE_PATH)/vendor.prop
 
 # Recovery
 BOARD_INCLUDE_RECOVERY_DTBO := true
-TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/init/fstab.qcom
+TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery.fstab
 TARGET_RECOVERY_UI_LIB := librecovery_ui_perseus
 
 # Boot ramdisk OS selector
@@ -74,27 +76,34 @@ TW_INCLUDE_JPEG := true
 TWRP_INCLUDE_LOGCAT := true
 TW_INCLUDE_FB2PNG := true
 TW_CUSTOM_KEYBOARD := true
-TW_CUSTOM_THEME := true
-#TW_INCLUDE_MULTIROM := true  # Disabled - MultiROM files missing
+#TW_CUSTOM_THEME := true
+TW_INCLUDE_MULTIROM := true
 RECOVERY_SDCARD_ON_DATA := true
 BOARD_HAS_NO_REAL_SDCARD := true
 TW_BATTERY_SYSFS_WAIT_SECONDS := 5
-TW_CRYPTO_USE_SYSTEM_VOLD := true
-TW_CRYPTO_SYSTEM_VOLD_MOUNT := "/vendor"
-TW_CRYPTO_SYSTEM_VOLD_SERVICES := "qseecomd"
 
-# MultiROM Configuration (temporarily disabled - files missing)
-#MR_INPUT_TYPE := type_b
-#MR_INIT_DEVICES := device/xiaomi/perseus/multirom/mr_init_devices.c
-#MR_DPI := hdpi
-#MR_DPI_MUL := 1.5
-#MR_FSTAB := device/xiaomi/perseus/multirom/mrom.fstab
-#MR_KEXEC_MEM_MIN := 0x85000000
-#MR_KEXEC_DTB := true
-#MR_USE_MROM_FSTAB := true
-#MR_DEVICE_HOOKS := device/xiaomi/perseus/multirom/mr_hooks.c
-#MR_DEVICE_VARIANTS := perseus
-#MR_PIXEL_FORMAT := "RGBX_8888"
+# MultiROM Configuration
+TW_INCLUDE_MULTIROM := true
+MR_DEVICE_HOOKS := $(DEVICE_PATH)/multirom/mr_hooks.cpp
+MR_DEVICE_HOOKS_VER := 6
+MR_DEVICE_BOOTDEVICE := /dev/block/platform/soc/1d84000.ufshc
+MR_DPI := xhdpi
+MR_DPI_FONT := 340
+MR_ENCRYPTION := true
+MR_ENCRYPTION_FAKE_PROPERTIES := true
+MR_ENCRYPTION_FAKE_PROPERTIES_EXTRAS := $(DEVICE_PATH)/multirom/mr_fake_properties.c
+MR_ENCRYPTION_SETUP_SCRIPT := $(DEVICE_PATH)/multirom/mr_cp_crypto.sh
+MR_FSTAB := $(DEVICE_PATH)/recovery.fstab
+MR_INIT_DEVICES := $(DEVICE_PATH)/multirom/mr_init_devices.c
+MR_INPUT_TYPE := type_b
+MR_KEXEC_MEM_MIN := 0x86000000
+MR_PIXEL_FORMAT := "BGRA_8888"
+MR_UNIFIED_TABS := true
+MR_USE_MROM_FSTAB := true
+MR_EXTRA_FIRMWARE_DIR := "/mrom_enc/vendor/firmware"
+MR_FIRMWARE_DIR := "/firmware"
+MR_DEVICE_HAS_VENDOR_PARTITION := true
+MR_SYSTEM_AS_ROOT := true
 
 # SEPolicy
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
@@ -107,6 +116,11 @@ DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/manifest.xml
 PRODUCT_BUILD_CTS := false
 PRODUCT_BUILD_VTS := false
 DISABLE_ARTIFACT_PATH_REQUIREMENTS := true
+
+# WITH_ADB_INSECURE is set in lineage_perseus.mk (before common_full_phone.mk inherit)
+# so vendor/lineage/config/common.mk sees it and adds ro.adb.secure=0.
+# BoardConfig.mk is processed after product makefiles, so it cannot affect that check.
+ADDITIONAL_DEFAULT_PROPERTIES += ro.debuggable=1
 
 # Inherit from the proprietary version
 include vendor/xiaomi/perseus/BoardConfigVendor.mk

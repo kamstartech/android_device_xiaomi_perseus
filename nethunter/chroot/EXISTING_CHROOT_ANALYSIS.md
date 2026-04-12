@@ -50,7 +50,7 @@ ls: /data/local/nhsystem/kali-arm64/etc: No such file or directory
 #### **Detection Logic (Updated)**
 
 ```bash
-# nh-chroot status command now checks:
+# nethunter-starter status command now checks:
 if [ ! -f "$CHROOT_PATH/etc/debian_version" ] && [ ! -f "$CHROOT_PATH/bin/bash" ]; then
     echo "Status: NOT INSTALLED (directory exists but empty)"
     return 1
@@ -67,7 +67,7 @@ Install via NetHunter app or embedded ROM image
 #### **Installation Logic (Updated)**
 
 ```bash
-# nh-chroot-install checks if complete:
+# nethunter-chroot-install checks if complete:
 if [ -d "$CHROOT_PATH" ] && [ -f "$CHROOT_PATH/etc/debian_version" ] && [ -f "$CHROOT_PATH/bin/bash" ]; then
     log "Chroot already installed"
     exit 0
@@ -95,12 +95,12 @@ mkdir -p "$CHROOT_PATH"
 3. App downloads fresh chroot (nano/minimal/full)
 4. App extracts to `/data/local/nhsystem/kali-arm64/`
 5. Old empty directory is replaced with real chroot
-6. Our scripts (`nh-chroot`) manage the new chroot
+6. Our scripts (`nethunter-starter`) manage the new chroot
 
 ### Scenario 2: Embedded in ROM
 
 1. ROM includes chroot archive at `/system/etc/nethunter/kalifs.tar.xz`
-2. At boot, `nh-chroot-install` runs
+2. At boot, `nethunter-chroot-install` runs
 3. Script detects incomplete directory
 4. Script unmounts `/sdcard` bind mount
 5. Script removes empty directory
@@ -145,7 +145,7 @@ fi
 
 **Current device test:**
 ```bash
-$ adb shell su 0 /data/local/tmp/nh-chroot status
+$ adb shell su 0 /data/local/tmp/nethunter-starter status
 Status: NOT INSTALLED (directory exists but empty)
 Location: /data/local/nhsystem/kali-arm64
 Install via NetHunter app or embedded ROM image

@@ -39,10 +39,10 @@ All NetHunter scripts use `nh_bridge` for root access:
 | Script | Root Method | Status |
 |--------|-------------|--------|
 | nh-service | Init context (already root) | ✅ |
-| nh-chroot | Init context | ✅ |
-| nh-ssh-server | Init context | ✅ |
+| nethunter-starter | Init context | ✅ |
+| nethunter-ssh-server | Init context | ✅ |
 | nh-kexec | Via nh_bridge | ✅ |
-| nh-detect | No root needed | ✅ |
+| nethunter-service detect | No root needed | ✅ |
 
 ### How to Get Root
 

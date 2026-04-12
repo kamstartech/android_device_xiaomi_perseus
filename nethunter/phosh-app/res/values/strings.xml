@@ -3,8 +3,8 @@
     <string name="app_name">NetHunter</string>
 
     <!-- Header -->
-    <string name="header_title">HybridOS</string>
-    <string name="header_subtitle">Mobile Linux Platform</string>
+    <string name="header_title">HybridOS Manager</string>
+    <string name="header_subtitle">Linux Namespace Platform</string>
 
     <!-- Status Dashboard -->
     <string name="status_title">System Status</string>
@@ -72,4 +72,8 @@
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="force_reinject">Re-inject</string>
+    <!-- Terminal -->
+    <string name="copy_text">Copy</string>
+    <string name="paste_text">Paste</string>
+    <string name="text_selection_more">More…</string>
 </resources>
