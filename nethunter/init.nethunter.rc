@@ -60,6 +60,9 @@ service nethunter-initializer /system/bin/sh -c "sleep 5; /system/bin/nethunter-
 on property:sys.boot_completed=1
     start nethunter-bridge
     start nethunter-initializer
+    # If a cold-boot ROM selection is pending, trigger the handover now
+    # that Android is fully booted (same as "adb shell reboot hybridos,<distro>").
+    hybridos_auto_boot
 
 # Status property triggers (for UI/NetHunter App)
 on property:nethunter.chroot.mounted=true
