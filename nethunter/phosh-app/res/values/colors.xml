@@ -13,6 +13,8 @@
     <color name="green">#32d74b</color>
     <color name="red">#ff453a</color>
     <color name="amber">#ff9f0a</color>
+    <color name="orange">#ff9500</color>
+    <color name="blue">#007aff</color>
     
     <!-- Text Colors -->
     <color name="text_primary">#ffffff</color>

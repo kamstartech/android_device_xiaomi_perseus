@@ -27,6 +27,18 @@ public class DistroManager {
         this.context = context;
     }
 
+    public static String normalizeDistroName(String name) {
+        if (name == null) return null;
+        switch (name.toLowerCase()) {
+            case "kali-pro":
+            case "kali_native":
+            case "kali-native":
+                return "kali";
+            default:
+                return name.toLowerCase();
+        }
+    }
+
     /** Distro configuration model */
     public static class DistroConfig {
         public String name;           // ID
@@ -59,6 +71,13 @@ public class DistroManager {
 
         public boolean isOfficialMode() {
             return "official".equals(mode);
+        }
+
+        /** True for distros booted via trampoline's type=halium switch_root
+         *  path (Ubuntu Touch today) rather than run as a live Android-hosted
+         *  namespace. */
+        public boolean isHalium() {
+            return "halium".equals(type);
         }
 
         public String getPidFile() {
@@ -98,8 +117,18 @@ public class DistroManager {
             verifyIntegrity();
             detectActive();
         } else {
+            // No distros.conf reachable (e.g. bridge not up yet, or a genuinely
+            // fresh/broken install) -- fall back to a synthetic Kali entry
+            // rather than leaving distros empty and activeDistro dangling.
             hybridOSMode = false;
-            activeDistro = null;
+            DistroConfig kali = new DistroConfig();
+            kali.name = "kali";
+            kali.displayName = "Kali NetHunter";
+            kali.type = "chroot";
+            kali.path = "kali";
+            kali.status = "installed";
+            distros.put("kali", kali);
+            activeDistro = "kali";
         }
     }
 
@@ -124,6 +153,11 @@ public class DistroManager {
                     d.status = "available";
                     changed = true;
                 }
+            } else if ("available".equals(d.status) && d.path != null && !d.path.isEmpty()) {
+                if (existsViaBridge(d.getAbsolutePath())) {
+                    d.status = "installed";
+                    changed = true;
+                }
             }
         }
         if (changed) saveConf();
@@ -139,7 +173,7 @@ public class DistroManager {
 
     public DistroConfig getDistro(String name) {
         if (name == null) return null;
-        return distros.get(name.toLowerCase());
+        return distros.get(normalizeDistroName(name));
     }
 
     public DistroConfig getActiveDistro() {
@@ -152,18 +186,35 @@ public class DistroManager {
     }
 
     public void updateDistroStatus(String name, String status) {
-        DistroConfig d = getDistro(name);
+        updateDistroStatus(name, status, null);
+    }
+
+    /**
+     * @param type Distro "type" value from distros.json (e.g. "halium"), applied
+     *             to distros.conf's type= field. Null/empty leaves an existing
+     *             entry's type untouched, and a freshly-created entry defaults
+     *             to "directory" (distros.conf's own convention — NOT
+     *             DistroConfig's "chroot" class default, which trampoline's
+     *             INI parser doesn't recognize as a valid type).
+     */
+    public void updateDistroStatus(String name, String status, String type) {
+        String key = normalizeDistroName(name);
+        DistroConfig d = getDistro(key);
         if (d == null) {
             d = new DistroConfig();
-            d.name = name;
-            d.path = name;
-            distros.put(name, d);
+            d.name = key;
+            d.path = key;
+            d.type = (type != null && !type.isEmpty()) ? type : "directory";
+            distros.put(key, d);
+        } else if (type != null && !type.isEmpty()) {
+            d.type = type;
         }
         d.status = status;
         saveConf();
     }
 
     public void setAutoBoot(String name, boolean enabled) {
+        name = normalizeDistroName(name);
         if (enabled) {
             // Disable for all others
             for (DistroConfig d : distros.values()) {
@@ -178,6 +229,7 @@ public class DistroManager {
     }
 
     public void setActiveDistro(String name) {
+        name = normalizeDistroName(name);
         if (!distros.containsKey(name)) return;
         activeDistro = name;
         DistroConfig d = distros.get(name);
@@ -199,7 +251,7 @@ public class DistroManager {
                 if (line.isEmpty() || line.startsWith("#")) continue;
                 if (line.startsWith("[") && line.endsWith("]")) {
                     current = new DistroConfig();
-                    current.name = line.substring(1, line.length() - 1);
+                    current.name = normalizeDistroName(line.substring(1, line.length() - 1));
                     distros.put(current.name, current);
                 } else if (current != null && line.contains("=")) {
                     int eq = line.indexOf('=');
@@ -241,9 +293,10 @@ public class DistroManager {
                 if (name.contains("/")) {
                     name = name.substring(name.lastIndexOf('/') + 1);
                 }
-                if (distros.containsKey(name)) { 
-                    activeDistro = name; 
-                    return; 
+                name = normalizeDistroName(name);
+                if (distros.containsKey(name)) {
+                    activeDistro = name;
+                    return;
                 }
             }
         } catch (Exception ignored) {}
@@ -258,9 +311,9 @@ public class DistroManager {
         sb.append("# HybridOS Distro Registry\n");
         for (DistroConfig d : distros.values()) sb.append(d.toIniSection()).append("\n");
         String fullContent = sb.toString();
-        
+
         if (context == null) return;
-        
+
         try {
             // 1. Write to a LOCAL file first
             File localFile = new File(context.getFilesDir(), "distros.conf.local");
@@ -272,7 +325,7 @@ public class DistroManager {
             // This is MUCH more robust than echoing a long string
             String localPath = localFile.getAbsolutePath();
             runBridgeCommand("cat " + localPath + " > " + DISTROS_CONF_SYSTEM);
-            
+
         } catch (Exception ignored) {}
     }
 
@@ -298,10 +351,10 @@ public class DistroManager {
 
     private boolean existsViaBridge(String path) {
         try {
-            // Check for real rootfs markers — an empty directory is NOT a valid install.
-            // A valid rootfs always has /bin/sh (or /usr/bin/env) and /etc.
-            String check = "{ [ -f " + path + "/bin/sh ] || [ -f " + path + "/usr/bin/env ]; } " +
-                           "&& [ -d " + path + "/etc ] && echo ROOTFS_OK";
+            // Check for real rootfs markers — look for /etc/os-release which is standard.
+            // Also check for standard shell paths to be extra sure.
+            String check = "{ [ -f " + path + "/etc/os-release ] || [ -f " + path + "/bin/sh ] || [ -f " + path + "/usr/bin/sh ]; } " +
+                           "&& echo ROOTFS_OK";
             Process p = Runtime.getRuntime().exec(new String[]{"sh", "-c",
                     "echo '" + check + "' | nc 127.0.0.1 " + BRIDGE_PORT});
             BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()));

@@ -68,6 +68,9 @@ android {
             java.srcDirs = ['src']
             res.srcDirs = ['res']
         }
+        test {
+            java.srcDirs = ['test']
+        }
     }
 }
 
@@ -77,4 +80,22 @@ dependencies {
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
     implementation 'androidx.coordinatorlayout:coordinatorlayout:1.2.0'
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20231013'
+}
+
+// Verify SHA-256 hashes in distros.json before building
+tasks.whenTaskAdded { task ->
+    if (task.name == 'preBuild') {
+        task.doFirst {
+            def distrosFile = file('res/raw/distros.json')
+            if (distrosFile.exists()) {
+                def content = distrosFile.text
+                if (content.contains('VERIFIED_ON_FLIGHT') || content.contains('VERIFIED_BY_BUILD')) {
+                    logger.warn('WARNING: distros.json contains placeholder SHA-256 hashes.')
+                    logger.warn('Run ../scripts/compute-hashes.sh --download to embed real hashes.')
+                }
+            }
+        }
+    }
 }

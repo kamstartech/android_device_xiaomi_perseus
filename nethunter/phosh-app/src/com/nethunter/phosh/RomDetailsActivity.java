@@ -107,7 +107,23 @@ public class RomDetailsActivity extends Activity {
 
         Intent serviceIntent = new Intent(this, DeploymentService.class);
         bindService(serviceIntent, connection, Context.BIND_AUTO_CREATE);
+    }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Re-fetch on every return to this screen, not just on first creation --
+        // otherwise installing/deleting this distro from DeploymentActivity and
+        // coming back (e.g. via the system back button) shows a config/status
+        // frozen at whatever it was when this Activity was first created.
+        // Deliberately does NOT call setupInitialState() first: that would flash
+        // the skeleton loaders on every trivial resume (app-switch, notification
+        // shade) even when nothing changed. The current view stays as-is until
+        // setupDetails() swaps in fresh data.
+        refreshDistroData();
+    }
+
+    private void refreshDistroData() {
         // Load distro registry off main thread to avoid ANR from bridge I/O
         new Thread(() -> {
             distroManager.load();
@@ -191,15 +207,39 @@ public class RomDetailsActivity extends Activity {
                     JSONObject obj = array.getJSONObject(i);
                     if (obj.getString("id").equalsIgnoreCase(romId)) {
                         fullRomData = obj;
-                        base = obj.getString("tagline").replace("Base: ", "");
                         if (obj.has("variants")) {
+                            // Multiple variants can be genuinely different operating
+                            // systems (Ubuntu Desktop vs. Ubuntu Touch) -- the
+                            // entry-level tagline/kernel aren't reliably true for
+                            // all of them, so omit rather than show a guess. Each
+                            // variant's own accurate info is shown per-row instead
+                            // (see renderPackageDetails()).
+                            base = null;
+                            kernel = null;
                             JSONArray vars = obj.getJSONArray("variants");
                             for (int j = 0; j < vars.length(); j++) {
                                 JSONObject v = vars.getJSONObject(j);
-                                variantsToQuery.add(new VariantInfo(v.getString("id"), v.getString("name"), v.getString("url"), v.getString("format")));
+                                variantsToQuery.add(new VariantInfo(
+                                        v.getString("id"),
+                                        v.getString("name"),
+                                        v.getString("url"),
+                                        v.getString("format"),
+                                        v.optString("target_distro", obj.getString("id")),
+                                        v.optInt("size_mb", 0),
+                                        v.optString("tagline", null)));
                             }
                         } else {
-                            variantsToQuery.add(new VariantInfo(obj.getString("id"), obj.getString("name"), obj.getString("url"), obj.getString("archive_format")));
+                            base = obj.optString("tagline", null);
+                            if (base != null) base = base.replace("Base: ", "");
+                            kernel = obj.optString("kernel", null);
+                            variantsToQuery.add(new VariantInfo(
+                                    obj.getString("id"),
+                                    obj.getString("name"),
+                                    obj.getString("url"),
+                                    obj.getString("archive_format"),
+                                    obj.optString("target_distro", obj.getString("id")),
+                                    obj.optInt("size_mb", 0),
+                                    obj.optString("tagline", null)));
                         }
                         found = true;
                         break;
@@ -209,10 +249,21 @@ public class RomDetailsActivity extends Activity {
                         for (int j = 0; j < vars.length(); j++) {
                             JSONObject v = vars.getJSONObject(j);
                             if (v.getString("id").equalsIgnoreCase(romId)) {
-                                fullRomData = obj; 
-                                base = obj.getString("tagline").replace("Base: ", "");
-                                kernel = obj.getString("kernel");
-                                variantsToQuery.add(new VariantInfo(v.getString("id"), v.getString("name"), v.getString("url"), v.getString("format")));
+                                fullRomData = obj;
+                                // Prefer the variant's own tagline (accurate for
+                                // this specific OS) over the parent's, which may
+                                // only be true for a different variant.
+                                base = v.optString("tagline", obj.optString("tagline", null));
+                                if (base != null) base = base.replace("Base: ", "");
+                                kernel = obj.optString("kernel", null);
+                                variantsToQuery.add(new VariantInfo(
+                                        v.getString("id"),
+                                        v.getString("name"),
+                                        v.getString("url"),
+                                        v.getString("format"),
+                                        v.optString("target_distro", obj.getString("id")),
+                                        v.optInt("size_mb", 0),
+                                        v.optString("tagline", null)));
                                 found = true;
                                 break;
                             }
@@ -222,6 +273,20 @@ public class RomDetailsActivity extends Activity {
                 }
 
                 for (VariantInfo vi : variantsToQuery) {
+                    if (vi.url.startsWith("urlresolver:")) {
+                        // Not a real URL -- resolved dynamically at deploy time
+                        // (see SetupManager.deploy()/UbportsRootfsResolver). A
+                        // HEAD request against it always throws, which used to
+                        // mark it OFFLINE and unclickable. Use the size_mb
+                        // already declared in distros.json instead of probing.
+                        vi.isAvailable = true;
+                        vi.size = vi.staticSizeMb > 0 ? (vi.staticSizeMb + " MB") : "Resolved at install";
+                        // No HEAD request means no real Last-Modified date -- say
+                        // so rather than leaving the "Checking..." placeholder
+                        // shown forever.
+                        vi.date = "Determined at install time";
+                        continue;
+                    }
                     try {
                         HttpURLConnection conn = (HttpURLConnection) new URL(vi.url).openConnection();
                         conn.setRequestMethod("HEAD");
@@ -305,8 +370,12 @@ public class RomDetailsActivity extends Activity {
                         backupBtn.setEnabled(false);
                         backupBtn.setAlpha(0.4f);
                     } else {
-                        mainBtn.setText("START");
+                        mainBtn.setText(config.isHalium() ? "BOOT" : "START");
                         mainBtn.setOnClickListener(v -> {
+                            if (config.isHalium()) {
+                                bootIntoHalium(config);
+                                return;
+                            }
                             new Thread(() -> {
                                 String runningName = statusManager.getRunningDistroSync();
                                 handler.post(() -> {
@@ -422,13 +491,20 @@ public class RomDetailsActivity extends Activity {
             ((TextView)card.findViewById(R.id.card_header_title)).setText(vi.name.toUpperCase());
             LinearLayout wrapper = card.findViewById(R.id.card_content_wrapper);
             wrapper.removeAllViews();
+            if (vi.tagline != null && !vi.tagline.isEmpty()) {
+                View taglineRow = inflater.inflate(R.layout.detail_row_item, wrapper, false);
+                ((TextView)taglineRow.findViewById(R.id.row_label)).setText("Base");
+                ((TextView)taglineRow.findViewById(R.id.row_value)).setText(vi.tagline);
+                wrapper.addView(taglineRow);
+                addDivider(wrapper);
+            }
             View vRow = inflater.inflate(R.layout.detail_row_item, wrapper, false);
             TextView label = vRow.findViewById(R.id.row_label);
             TextView val = vRow.findViewById(R.id.row_value);
             label.setText("Package Status");
             val.setText(vi.isAvailable ? (vi.size + " • " + vi.format.toUpperCase()) : "OFFLINE");
             if (!vi.isAvailable) { val.setTextColor(getResources().getColor(R.color.red)); wrapper.setAlpha(0.6f); }
-            else { wrapper.setOnClickListener(v -> launchDeployment(vi.id, vi.name)); wrapper.setFocusable(true); wrapper.setClickable(true); }
+            else { wrapper.setOnClickListener(v -> launchDeployment(vi.id, vi.name, vi.targetDistro)); wrapper.setFocusable(true); wrapper.setClickable(true); }
             wrapper.addView(vRow);
             if (vi.isAvailable) {
                 addDivider(wrapper);
@@ -493,7 +569,7 @@ public class RomDetailsActivity extends Activity {
 
     private void handleDeployClick() {
         if (fullRomData != null && fullRomData.has("variants")) showThemedVariantDialog();
-        else launchDeployment(romId, romName);
+        else launchDeployment(romId, romName, fullRomData != null ? fullRomData.optString("target_distro", romId) : romId);
     }
 
     private void showThemedVariantDialog() {
@@ -511,7 +587,8 @@ public class RomDetailsActivity extends Activity {
                 ((TextView)item.findViewById(R.id.variant_description)).setText(v.optString("id").contains("touch") ? "Mobile-Optimized / Halium" : "Desktop Environment / ARM64");
                 final String vid = v.getString("id");
                 final String vname = v.getString("name");
-                item.setOnClickListener(view -> { dialog.dismiss(); launchDeployment(vid, vname); });
+                final String targetDistro = v.optString("target_distro", romId);
+                item.setOnClickListener(view -> { dialog.dismiss(); launchDeployment(vid, vname, targetDistro); });
                 list.addView(item);
             }
             dialogView.findViewById(R.id.btn_close_dialog).setOnClickListener(v -> dialog.dismiss());
@@ -519,10 +596,11 @@ public class RomDetailsActivity extends Activity {
         } catch (Exception e) {}
     }
 
-    private void launchDeployment(String id, String name) {
+    private void launchDeployment(String id, String name, String targetDistro) {
         Intent intent = new Intent(this, DeploymentActivity.class);
         intent.putExtra("rom_id", id);
         intent.putExtra("rom_name", name);
+        intent.putExtra("target_distro", targetDistro);
         startActivity(intent);
     }
 
@@ -562,6 +640,25 @@ public class RomDetailsActivity extends Activity {
             try { Thread.sleep(2000); } catch (Exception ignored) {}
             handler.post(this::setupDetails);
         }).start();
+    }
+
+    private void bootIntoHalium(DistroManager.DistroConfig distro) {
+        DialogHelper.showConfirmDialog(
+            this,
+            "Boot into " + distro.getFriendlyName() + "?",
+            "The device will restart directly into " + distro.getFriendlyName() + ". Android will not be running until you reboot back.",
+            "REBOOT NOW",
+            R.drawable.ic_play_arrow,
+            R.color.red,
+            () -> {
+                // Stopping services before the actual reboot takes several
+                // seconds -- a Toast alone disappears well before that ends,
+                // leaving the screen looking frozen right when the user most
+                // wants confirmation something is happening.
+                DialogHelper.showBlockingProgressDialog(this, "Rebooting into " + distro.getFriendlyName() + "...");
+                new Thread(() -> runCommand("echo 'reboot hybridos," + distro.name + "' | nc 127.0.0.1 30000")).start();
+            }
+        );
     }
 
     private void stopDistro(DistroManager.DistroConfig distro) {
@@ -606,6 +703,14 @@ public class RomDetailsActivity extends Activity {
     private void setupTechItem(int id, String label, String value) {
         View v = findViewById(id);
         if (v == null) return;
+        if (value == null || value.isEmpty()) {
+            // Genuinely don't know this yet (e.g. a multi-variant entry like
+            // Ubuntu, where Desktop and Touch have different bases and neither
+            // is safe to assume) -- hide the tile rather than show a guess.
+            v.setVisibility(View.GONE);
+            return;
+        }
+        v.setVisibility(View.VISIBLE);
         ((TextView)v.findViewById(R.id.tile_label)).setText(label);
         ((TextView)v.findViewById(R.id.tile_value)).setText(value);
         v.findViewById(R.id.tile_progress).setVisibility(View.GONE);
@@ -633,8 +738,17 @@ public class RomDetailsActivity extends Activity {
     }
 
     private static class VariantInfo {
-        String id, name, url, format, size="Checking...", date="Checking...";
+        String id, name, url, format, targetDistro, tagline, size="Checking...", date="Checking...";
+        int staticSizeMb;
         boolean isAvailable = true;
-        VariantInfo(String id, String n, String u, String f) { this.id = id; name=n; url=u; format=f; }
+        VariantInfo(String id, String n, String u, String f, String targetDistro, int staticSizeMb, String tagline) {
+            this.id = id;
+            name = n;
+            url = u;
+            format = f;
+            this.targetDistro = targetDistro;
+            this.staticSizeMb = staticSizeMb;
+            this.tagline = tagline;
+        }
     }
 }

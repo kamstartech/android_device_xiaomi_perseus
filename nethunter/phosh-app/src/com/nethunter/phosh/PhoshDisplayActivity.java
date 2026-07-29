@@ -55,7 +55,6 @@ public class PhoshDisplayActivity extends Activity {
     // Hidden StatusBarManager constants
     private static final int DISABLE_EXPAND = 0x00010000;
     private static final int DISABLE_NOTIFICATION_ALERTS = 0x00040000;
-    private static final int DISABLE_HOME = 0x00200000;
     private static final int DISABLE_BACK = 0x00400000;
     private static final int DISABLE_RECENT = 0x01000000;
     private static final int DISABLE_NONE = 0x00000000;
@@ -119,7 +118,7 @@ public class PhoshDisplayActivity extends Activity {
                     .getMethod("disable", int.class);
             statusBarDisable.invoke(statusBarManager,
                     DISABLE_EXPAND | DISABLE_NOTIFICATION_ALERTS
-                    | DISABLE_HOME | DISABLE_BACK | DISABLE_RECENT);
+                    | DISABLE_BACK | DISABLE_RECENT);
         } catch (Exception e) {
             statusBarManager = null;
         }

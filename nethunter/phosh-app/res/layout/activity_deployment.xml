@@ -140,7 +140,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Phase 2: SUCCESS UI (Unchanged logic) -->
+        <!-- Phase 2: SUCCESS UI -->
         <LinearLayout
             android:id="@+id/layout_success"
             android:layout_width="match_parent"
@@ -162,20 +162,22 @@
                     android:layout_height="wrap_content"
                     android:text="✔"
                     android:textSize="64sp"
-                    android:textColor="@color/primary" />
+                    android:textColor="@color/green" />
             </LinearLayout>
 
             <TextView
+                android:id="@+id/success_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Installation Successful!"
+                android:text="Installation Complete"
                 android:textSize="@dimen/text_headline"
                 android:textStyle="bold"
                 android:textColor="@color/text_primary"
                 android:gravity="center"
-                android:layout_marginBottom="@dimen/spacing_medium" />
+                android:layout_marginBottom="@dimen/spacing_small" />
 
             <TextView
+                android:id="@+id/success_message"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Your HybridOS environment is now ready."
@@ -188,7 +190,7 @@
                 android:id="@+id/btn_boot"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/button_height"
-                android:text="START LINUX"
+                android:text="BOOT &amp; LAUNCH"
                 android:textStyle="bold"
                 android:textColor="@android:color/white"
                 android:background="@drawable/btn_primary"
@@ -200,7 +202,73 @@
                 android:layout_height="@dimen/button_height"
                 android:text="GO TO DASHBOARD"
                 android:textStyle="bold"
-                android:textColor="@color/primary"
+                android:textColor="@color/text_primary"
+                android:background="@drawable/btn_secondary" />
+        </LinearLayout>
+
+        <!-- Phase 3: FAILURE UI -->
+        <LinearLayout
+            android:id="@+id/layout_failure"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center_horizontal"
+            android:padding="@dimen/spacing_large"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="120dp"
+                android:layout_height="120dp"
+                android:background="@drawable/glass_card_bg"
+                android:gravity="center"
+                android:layout_marginTop="@dimen/spacing_xlarge"
+                android:layout_marginBottom="@dimen/spacing_xlarge">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="✕"
+                    android:textSize="64sp"
+                    android:textColor="@color/red" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/failure_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Deployment Failed"
+                android:textSize="@dimen/text_headline"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
+                android:gravity="center"
+                android:layout_marginBottom="@dimen/spacing_small" />
+
+            <TextView
+                android:id="@+id/failure_message"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text=""
+                android:textColor="@color/red"
+                android:textSize="@dimen/text_body_medium"
+                android:gravity="center"
+                android:layout_marginBottom="@dimen/spacing_huge" />
+
+            <Button
+                android:id="@+id/btn_retry"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/button_height"
+                android:text="RETRY"
+                android:textStyle="bold"
+                android:textColor="@android:color/white"
+                android:background="@drawable/btn_primary"
+                android:layout_marginBottom="@dimen/spacing_medium" />
+
+            <Button
+                android:id="@+id/btn_fail_dashboard"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/button_height"
+                android:text="GO TO DASHBOARD"
+                android:textStyle="bold"
+                android:textColor="@color/text_primary"
                 android:background="@drawable/btn_secondary" />
         </LinearLayout>
     </FrameLayout>

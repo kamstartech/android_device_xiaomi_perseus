@@ -63,6 +63,7 @@ public class StatusManager {
         public boolean chrootInstalled;
         public boolean chrootMounted;
         public boolean namespaceRunning;
+        public boolean isHaliumTarget;
         public String bootMode;
         public String chrootVersion;
         public String diskSpace;
@@ -80,13 +81,14 @@ public class StatusManager {
             Status s = new Status();
             
             // Standardized Detection (from Details Page logic)
-            String activeTarget = getActiveSymlinkTargetSync();
-            boolean isRootfsMounted = isRootfsMounted();
-            
+            boolean isHaliumTarget = currentDistro != null && currentDistro.isHalium();
+            String activeTarget = isHaliumTarget ? null : getActiveSymlinkTargetSync();
+            boolean isRootfsMounted = isHaliumTarget ? false : isRootfsMounted();
+
             String verifiedRunning = null;
-            if (isRootfsMounted && activeTarget != null) {
+            if (!isHaliumTarget && isRootfsMounted && activeTarget != null) {
                 verifiedRunning = activeTarget;
-            } else {
+            } else if (!isHaliumTarget) {
                 // Check all distros via process root fallback
                 if (distroManager != null) {
                     for (DistroManager.DistroConfig d : distroManager.getInstalledDistros()) {
@@ -104,6 +106,7 @@ public class StatusManager {
             } else {
                 s.namespaceRunning = false;
             }
+            s.isHaliumTarget = isHaliumTarget;
 
             String chrootPath = getChrootPath();
             String shellName = currentDistro != null
@@ -139,9 +142,9 @@ public class StatusManager {
             if (line != null && !line.isEmpty()) {
                 String target = line.trim();
                 if (target.contains("/")) {
-                    return target.substring(target.lastIndexOf('/') + 1);
+                    target = target.substring(target.lastIndexOf('/') + 1);
                 }
-                return target;
+                return DistroManager.normalizeDistroName(target);
             }
         } catch (Exception ignored) {}
         return null;
@@ -169,7 +172,7 @@ public class StatusManager {
             if (mountInfo != null && activeLink != null && !activeLink.isEmpty()) {
                 String name = activeLink.trim();
                 if (name.contains("/")) name = name.substring(name.lastIndexOf('/') + 1);
-                return name;
+                return DistroManager.normalizeDistroName(name);
             }
         } catch (Exception ignored) {}
         return null;
@@ -190,7 +193,7 @@ public class StatusManager {
                     if (existsViaBridge("/proc/" + pid)) {
                         String name = path.substring(path.lastIndexOf("-") + 1, path.lastIndexOf("."));
                         if ("input".equalsIgnoreCase(name)) continue;
-                        return name;
+                        return DistroManager.normalizeDistroName(name);
                     }
                 }
             }
@@ -309,14 +312,20 @@ public class StatusManager {
             s.distroName = distro.name;
             s.hybridOSMode = distroManager != null && distroManager.isHybridOSMode();
             s.chrootInstalled = isRootfsInstalled(chrootPath);
+            s.isHaliumTarget = distro.isHalium();
 
             // Standardized RUNNING Detection (Exact match with Details Page)
-            String activeTarget = getActiveSymlinkTargetSync();
-            boolean isRootfsMounted = isRootfsMounted();
-            
-            s.namespaceRunning = isRootfsMounted && (activeTarget != null && activeTarget.equalsIgnoreCase(distro.path));
-            
-            if (!s.namespaceRunning) {
+            // Skip for Halium-tagged distros — they boot as switch_root targets,
+            // never as live namespaces
+            boolean runningViaNamespace = false;
+            if (!s.isHaliumTarget) {
+                String activeTarget = getActiveSymlinkTargetSync();
+                boolean isRootfsMounted = isRootfsMounted();
+                runningViaNamespace = isRootfsMounted && (activeTarget != null && activeTarget.equalsIgnoreCase(distro.path));
+            }
+            s.namespaceRunning = runningViaNamespace;
+
+            if (!s.namespaceRunning && !s.isHaliumTarget) {
                 // Process fallback
                 s.namespaceRunning = isNamespaceRunningStatic(distro.name);
             }

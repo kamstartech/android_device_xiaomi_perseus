@@ -7,6 +7,7 @@
     <dimen name="spacing_large">24dp</dimen>
     <dimen name="spacing_xlarge">32dp</dimen>
     <dimen name="spacing_huge">48dp</dimen>
+    <dimen name="spacing_xxlarge">56dp</dimen>
 
     <!-- Card Specs -->
     <dimen name="card_corner_radius">28dp</dimen>
@@ -22,6 +23,7 @@
     <dimen name="text_body_medium">13sp</dimen>
     <dimen name="text_label">11sp</dimen>
     <dimen name="text_caption">10sp</dimen>
+    <dimen name="text_body_small">12sp</dimen>
 
     <!-- Button Specs -->
     <dimen name="button_height">56dp</dimen>

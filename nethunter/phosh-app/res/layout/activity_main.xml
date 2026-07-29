@@ -187,4 +187,7 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
+    <!-- First-launch Wizard Overlay -->
+    <include layout="@layout/layout_wizard" />
+
 </RelativeLayout>

@@ -1,6 +1,7 @@
 package com.nethunter.phosh;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -8,9 +9,11 @@ import android.content.ServiceConnection;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.widget.Button;
@@ -32,11 +35,14 @@ public class DeploymentActivity extends Activity {
     private final DistroManager distroManager = new DistroManager();
     
     private TextView title, statusDetail, percentText, speedText, etaText;
+    private TextView successMessage, failureMessage;
     private ProgressBar progressBar;
-    private LinearLayout layoutProgress, layoutSuccess;
+    private LinearLayout layoutProgress, layoutSuccess, layoutFailure;
+    private Button btnRetry;
     
     private String romId, romName;
     private String downloadUrl, archiveFormat, expectedHash;
+    private String distroType = "chroot";
     private int metadataSizeMb = 0;
 
     private DeploymentService deploymentService;
@@ -47,15 +53,27 @@ public class DeploymentActivity extends Activity {
         public void onServiceConnected(ComponentName name, IBinder service) {
             deploymentService = ((DeploymentService.LocalBinder)service).getService();
             isBound = true;
-            setupServiceCallback();
-            
+
             if (!deploymentService.isRunning()) {
+                // Not currently mid-deployment -- any cached completion/progress
+                // on the Service belongs to a PREVIOUS (possibly different)
+                // distro's already-finished attempt. Clear it BEFORE
+                // registering our callback, or setupServiceCallback() ->
+                // setCallback() immediately replays that stale state and this
+                // screen jumps straight to "Installation Successful" without
+                // ever showing real progress for THIS deployment.
+                deploymentService.clearCachedState();
+                setupServiceCallback();
                 if (verifyAndLoadMetadata()) {
                     statusDetail.setText("0.0 MB / " + metadataSizeMb + " MB");
                     startDeployment();
                 } else {
                     statusDetail.setText("CRITICAL: Distribution metadata missing.");
                 }
+            } else {
+                // Reattaching to a deployment already in progress (e.g. screen
+                // rotation) -- DO replay so the user sees where it stands.
+                setupServiceCallback();
             }
         }
         @Override public void onServiceDisconnected(ComponentName name) { isBound = false; }
@@ -74,10 +92,7 @@ public class DeploymentActivity extends Activity {
         initSteps();
         
         distroManager.setContext(this);
-        // Load distro registry off main thread to avoid ANR from bridge I/O
-        new Thread(() -> {
-            distroManager.load();
-        }).start();
+        distroManager.load();
 
         Intent serviceIntent = new Intent(this, DeploymentService.class);
         startService(serviceIntent);
@@ -100,6 +115,7 @@ public class DeploymentActivity extends Activity {
                     this.metadataSizeMb = obj.optInt("size_mb", 0);
                     this.expectedHash = obj.optString("sha256");
                     this.romName = obj.optString("name");
+                    this.distroType = obj.optString("type", "chroot");
                     return (downloadUrl != null && !downloadUrl.isEmpty());
                 }
                 if (obj.has("variants")) {
@@ -112,6 +128,7 @@ public class DeploymentActivity extends Activity {
                             this.metadataSizeMb = v.optInt("size_mb", 0);
                             this.expectedHash = v.optString("sha256");
                             this.romName = v.optString("name");
+                            this.distroType = v.optString("type", obj.optString("type", "chroot"));
                             return (downloadUrl != null && !downloadUrl.isEmpty());
                         }
                     }
@@ -130,7 +147,7 @@ public class DeploymentActivity extends Activity {
             return;
         }
         if (isBound && deploymentService != null) {
-            deploymentService.startDeployment(romId, downloadUrl, archiveFormat, expectedHash, distroManager);
+            deploymentService.startDeployment(romId, downloadUrl, archiveFormat, expectedHash, distroManager, distroType);
         }
     }
 
@@ -147,7 +164,7 @@ public class DeploymentActivity extends Activity {
                 handler.post(() -> {
                     progressBar.setProgress(percent);
                     percentText.setText(percent + "%");
-                    updateTitleByPercent(percent);
+                    title.setText(message);
                     updateVisualSteps(percent, message);
                 });
             }
@@ -162,44 +179,45 @@ public class DeploymentActivity extends Activity {
             @Override
             public void onComplete(boolean success, String message) {
                 handler.post(() -> {
+                    updateStepState(R.id.step_patch, false, true, "100%");
+                    layoutProgress.setVisibility(View.GONE);
                     if (success) {
-                        updateStepState(R.id.step_patch, false, true, "100%");
-                        layoutProgress.setVisibility(View.GONE);
                         layoutSuccess.setVisibility(View.VISIBLE);
-                        title.setText("Installation Complete");
+                        successMessage.setText(message);
+                        // Request battery optimization exemption (API 23+)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            Intent batteryIntent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                            batteryIntent.setData(android.net.Uri.parse("package:" + getPackageName()));
+                            try {
+                                startActivity(batteryIntent);
+                            } catch (Exception ignored) {
+                                // Some devices/ROMs block this intent silently
+                            }
+                        }
                     } else {
-                        Toast.makeText(DeploymentActivity.this, "Error: " + message, Toast.LENGTH_LONG).show();
-                        finish();
+                        layoutFailure.setVisibility(View.VISIBLE);
+                        failureMessage.setText(message);
                     }
                 });
             }
         });
     }
 
-    private void updateTitleByPercent(int percent) {
-        if (percent < 40) title.setText("Downloading " + romName + "...");
-        else if (percent < 45) title.setText("Verifying Integrity...");
-        else if (percent < 75) title.setText("Extracting " + romName + "...");
-        else if (percent < 90) title.setText("Optimizing " + romName + "...");
-        else title.setText("Finalizing " + romName + "...");
-    }
-
     private void updateVisualSteps(int percent, String message) {
         if (percent > 0 && percent < 40) {
             int stepP = (percent * 100) / 40;
             updateStepState(R.id.step_download, true, false, stepP + "%");
-        } else if (percent >= 40 && percent < 45) {
+        } else if (percent >= 40 && percent < 43) {
             updateStepState(R.id.step_download, false, true, "100%");
-            // Verification step is implicit in this model
-        } else if (percent >= 45 && percent < 75) {
+        } else if (percent >= 43 && percent < 68) {
             updateStepState(R.id.step_download, false, true, "100%");
-            int stepP = ((percent - 45) * 100) / 30;
+            int stepP = ((percent - 43) * 100) / 25;
             updateStepState(R.id.step_extract, true, false, stepP + "%");
-        } else if (percent >= 75 && percent < 90) {
+        } else if (percent >= 68 && percent < 88) {
             updateStepState(R.id.step_extract, false, true, "100%");
-            int stepP = ((percent - 75) * 100) / 15;
+            int stepP = ((percent - 68) * 100) / 20;
             updateStepState(R.id.step_patch, true, false, stepP + "%");
-        } else if (percent >= 90) {
+        } else if (percent >= 88) {
             updateStepState(R.id.step_patch, false, true, "100%");
         }
     }
@@ -213,27 +231,108 @@ public class DeploymentActivity extends Activity {
         etaText = findViewById(R.id.deploy_time_remaining);
         layoutProgress = findViewById(R.id.layout_progress);
         layoutSuccess = findViewById(R.id.layout_success);
+        layoutFailure = findViewById(R.id.layout_failure);
+        successMessage = findViewById(R.id.success_message);
+        failureMessage = findViewById(R.id.failure_message);
+        btnRetry = findViewById(R.id.btn_retry);
         
+        findViewById(R.id.btn_boot).setOnClickListener(v -> {
+            DistroManager.DistroConfig dcCheck = distroManager.getDistro(romId);
+            if (dcCheck != null && dcCheck.isHalium()) {
+                DialogHelper.showConfirmDialog(
+                    this,
+                    "Boot into " + dcCheck.getFriendlyName() + "?",
+                    "The device will restart directly into " + dcCheck.getFriendlyName() + ". Android will not be running until you reboot back.",
+                    "REBOOT NOW",
+                    R.drawable.ic_play_arrow,
+                    R.color.red,
+                    () -> {
+                        // Stopping services before the actual reboot takes
+                        // several seconds -- a Toast alone disappears well
+                        // before that ends, leaving the screen looking frozen
+                        // right when the user most wants confirmation
+                        // something is happening.
+                        DialogHelper.showBlockingProgressDialog(this, "Rebooting into " + dcCheck.getFriendlyName() + "...");
+                        new Thread(() -> runCommand("echo 'reboot hybridos," + dcCheck.name + "' | nc 127.0.0.1 30000")).start();
+                    }
+                );
+                return;
+            }
+            Toast.makeText(this, "Starting " + romName + "...", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                DistroManager.DistroConfig dc = distroManager.getDistro(romId);
+                if (dc != null) {
+                    distroManager.setActiveDistro(dc.name);
+                    runCommand("echo 'nethunter-service --distro " + dc.name + " start' | nc 127.0.0.1 30000");
+                    runCommand("setprop ctl.start nethunter-initializer");
+                } else {
+                    // Fallback: start by name even without config object
+                    runCommand("echo 'nethunter-service --distro " + romId + " start' | nc 127.0.0.1 30000");
+                    runCommand("setprop ctl.start nethunter-initializer");
+                }
+                try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
+                handler.post(() -> {
+                    startActivity(new Intent(this, PhoshDisplayActivity.class));
+                    finish();
+                });
+            }).start();
+        });
+
         findViewById(R.id.btn_finish_dashboard).setOnClickListener(v -> {
             Intent intent = new Intent(this, MainActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            // REORDER_TO_FRONT alone leaves this (finished) Activity and
+            // whatever Activity launched it (e.g. RomDetailsActivity, showing
+            // whatever state it was in before this deployment) still on the
+            // back stack underneath -- pressing system-back from MainActivity
+            // would walk straight into a stale screen. CLEAR_TOP removes
+            // everything above the existing MainActivity instance instead.
+            intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(intent);
             finish();
         });
 
-        findViewById(R.id.btn_boot).setOnClickListener(v -> {
-            Toast.makeText(this, "Booting " + romName + "...", Toast.LENGTH_SHORT).show();
+        btnRetry.setOnClickListener(v -> {
+            // Reset UI to initial state
+            layoutFailure.setVisibility(View.GONE);
+            layoutProgress.setVisibility(View.VISIBLE);
+            progressBar.setProgress(0);
+            percentText.setText("0%");
+            statusDetail.setText("-- MB / -- MB");
+            speedText.setText("0.0 MB/s");
+            etaText.setText("ETA: --:--");
+            title.setText("System Deployment");
+            // Reset step indicators to pending
+            updateStepState(R.id.step_download, false, false, "0%");
+            updateStepState(R.id.step_extract, false, false, "0%");
+            updateStepState(R.id.step_patch, false, false, "0%");
+            // Re-read metadata and start fresh
+            if (verifyAndLoadMetadata()) {
+                startDeployment();
+            }
+        });
+
+        findViewById(R.id.btn_fail_dashboard).setOnClickListener(v -> {
             Intent intent = new Intent(this, MainActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            // REORDER_TO_FRONT alone leaves this (finished) Activity and
+            // whatever Activity launched it (e.g. RomDetailsActivity, showing
+            // whatever state it was in before this deployment) still on the
+            // back stack underneath -- pressing system-back from MainActivity
+            // would walk straight into a stale screen. CLEAR_TOP removes
+            // everything above the existing MainActivity instance instead.
+            intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             startActivity(intent);
             finish();
         });
     }
 
+    private void runCommand(String cmd) {
+        try { Runtime.getRuntime().exec(new String[]{"sh", "-c", cmd}).waitFor(); } catch (Exception ignored) {}
+    }
+
     private void initSteps() {
         setStepLabel(R.id.step_download, "Download system archive");
         setStepLabel(R.id.step_extract, "Extracting distribution");
-        setStepLabel(R.id.step_patch, "Hardware optimization");
+        setStepLabel(R.id.step_patch, "Post-deploy setup");
         View lastStep = findViewById(R.id.step_patch);
         if (lastStep != null) lastStep.findViewById(R.id.step_line).setVisibility(View.GONE);
     }

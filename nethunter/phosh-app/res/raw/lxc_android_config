@@ -1,0 +1,81 @@
+# LXC container config for Android — HybridOS adaptation
+#
+# This config starts the real Android system (from the /system partition) as
+# an LXC container, providing HAL services (surfaceflinger, rild,
+# servicemanager, mediaserver) to the Halium/Linux userspace.
+#
+# In HybridOS, the rootfs is mounted at /android/system and the init (PID 1
+# inside the container) is the real /init from that partition.
+#
+
+lxc.include = /usr/share/lxc/config/common.conf
+
+# Container identification
+lxc.arch = arm64
+lxc.utsname = android
+
+# Rootfs — this is the real Android system partition, mounted read-only
+# by mount-android-system.service
+lxc.rootfs.path = dir:/android/system
+
+# Init: /init is the true Android PID 1 starting as second_stage_init
+lxc.init.cmd = /init second_stage=1 androidboot.selinux=permissive
+lxc.init.uid = 0
+lxc.init.gid = 0
+
+# ── Mount hooks ────────────────────────────────────────────────────────────
+lxc.hook.pre-start = /var/lib/lxc/android/pre-start.sh
+lxc.hook.mount = /var/lib/lxc/android/mount.sh
+lxc.hook.post-stop = /var/lib/lxc/android/post-stop.sh
+
+# ── Devices ────────────────────────────────────────────────────────────────
+lxc.cgroup2.devices.allow = c 1:3 rwm    # /dev/null
+lxc.cgroup2.devices.allow = c 1:5 rwm    # /dev/zero
+lxc.cgroup2.devices.allow = c 1:7 rwm    # /dev/full
+lxc.cgroup2.devices.allow = c 1:8 rwm    # /dev/random
+lxc.cgroup2.devices.allow = c 1:9 rwm    # /dev/urandom
+lxc.cgroup2.devices.allow = c 5:0 rwm    # /dev/ptmx
+lxc.cgroup2.devices.allow = c 5:1 rwm    # /dev/console
+lxc.cgroup2.devices.allow = c 5:2 rwm    # /dev/pts/ptmx
+lxc.cgroup2.devices.allow = c 10:229 rwm # /dev/fuse
+lxc.cgroup2.devices.allow = b 7:0 rwm    # /dev/loop
+lxc.cgroup2.devices.allow = b 7:* rwm    # /dev/loop*
+
+# GPU / rendering (for surfaceflinger)
+lxc.cgroup2.devices.allow = c 226:0 rwm  # /dev/dri/card0
+lxc.cgroup2.devices.allow = c 226:64 rwm # /dev/dri/renderD128
+
+# Binder IPC (shared with host kernel)
+lxc.cgroup2.devices.allow = c 511:0 rwm  # /dev/binder
+
+# Ashmem
+lxc.cgroup2.devices.allow = c 10:58 rwm  # /dev/ashmem
+
+# TTY / serial for modem
+lxc.cgroup2.devices.allow = c 4:64 rwm   # /dev/ttyS0
+lxc.cgroup2.devices.allow = c 4:65 rwm   # /dev/ttyS1
+lxc.cgroup2.devices.allow = c 4:66 rwm   # /dev/ttyS2
+lxc.cgroup2.devices.allow = c 4:67 rwm   # /dev/ttyS3
+
+# Input
+lxc.cgroup2.devices.allow = c 13:* rwm   # /dev/input/*
+lxc.cgroup2.devices.allow = c 116:* rwm  # /dev/sensor*?
+
+# Media codecs
+lxc.cgroup2.devices.allow = c 29:0 rwm   # /dev/fb0
+lxc.cgroup2.devices.allow = c 81:* rwm   # /dev/video*
+
+# ── Network ────────────────────────────────────────────────────────────────
+lxc.net.0.type = empty
+lxc.net.0.flags = up
+
+# ── Capabilities ───────────────────────────────────────────────────────────
+lxc.cap.drop =
+lxc.cap.drop = mac_admin mac_override sys_time sys_module sys_rawio
+
+# ── Resource limits ────────────────────────────────────────────────────────
+lxc.cgroup2.memory.max = 2G
+
+# ── Security ───────────────────────────────────────────────────────────────
+lxc.apparmor.profile = unconfined
+lxc.seccomp.profile = /usr/share/lxc/config/common.seccomp

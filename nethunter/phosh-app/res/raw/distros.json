@@ -2,30 +2,34 @@
   {
     "id": "ubuntu",
     "name": "Ubuntu",
-    "tagline": "Noble Numbat 24.04",
-    "kernel": "4.19+ / 6.x / Halium",
+    "tagline": "Multiple Editions",
     "rating": "4.9",
     "initial": "U",
     "url": "https://cdimage.ubuntu.com/ubuntu-base/noble/daily/current/noble-base-arm64.tar.gz",
     "archive_format": "tar.gz",
     "size_mb": 30,
-    "sha256": "VERIFIED_ON_FLIGHT",
+    "sha256": "c358e6ed8a21e1e9687f26098f6a1248581083aee8e618145284508df44fe683",
     "description": "Standard Ubuntu rootfs. Select between a high-performance desktop chroot or a mobile-optimized Ubuntu Touch environment.",
+    "type": "chroot",
     "variants": [
       {
         "name": "Ubuntu Desktop (ARM64)",
         "id": "ubuntu-desktop",
+        "type": "chroot",
+        "tagline": "Noble Numbat 24.04",
         "url": "https://cdimage.ubuntu.com/ubuntu-base/noble/daily/current/noble-base-arm64.tar.gz",
         "format": "tar.gz",
         "size_mb": 30,
-        "sha256": "VERIFIED_BY_BUILD"
+        "sha256": "c358e6ed8a21e1e9687f26098f6a1248581083aee8e618145284508df44fe683"
       },
       {
         "name": "Ubuntu Touch (Halium)",
         "id": "ubuntu-touch",
-        "url": "https://cdimage.ubuntu.com/ubuntu-touch/focal/daily/current/focal-preinstalled-touch-arm64.tar.gz",
-        "format": "tar.gz",
-        "size_mb": 650,
+        "type": "halium",
+        "tagline": "Focal Fossa 20.04",
+        "url": "urlresolver:ubports-system-image",
+        "format": "tar.xz",
+        "size_mb": 490,
         "sha256": "VERIFIED_BY_BUILD"
       }
     ]
@@ -41,10 +45,11 @@
     "archive_format": "tar.7z",
     "size_mb": 170,
     "sha256": "VERIFIED_BY_BUILD",
-    "description": "Official Sailfish OS SDK Target rootfs. Provides the pure userspace environment required for hardware adaptation."
+    "description": "Official Sailfish OS SDK Target rootfs. Provides the pure userspace environment required for hardware adaptation.",
+    "type": "chroot"
   },
   {
-    "id": "kali",
+    "id": "kali_native",
     "name": "Kali NetHunter",
     "tagline": "Advanced Pentesting",
     "kernel": "Shared/Namespace",
@@ -53,8 +58,9 @@
     "url": "https://kali.download/nethunter-images/current/rootfs/kali-nethunter-rootfs-full-arm64.tar.xz",
     "archive_format": "tar.xz",
     "size_mb": 2300,
-    "sha256": "VERIFIED_BY_BUILD",
-    "description": "The world's most advanced mobile penetration testing platform, now running in a fully isolated Linux namespace on HybridOS."
+    "sha256": "fd108959bd9252b03d1ce3d573afaef2e372e4a0f137d256ba5f92e41d62ca6e",
+    "description": "The world's most advanced mobile penetration testing platform, now running in a fully isolated Linux namespace on HybridOS.",
+    "type": "chroot"
   },
   {
     "id": "debian",
@@ -67,7 +73,8 @@
     "archive_format": "tar.xz",
     "size_mb": 260,
     "sha256": "VERIFIED_BY_BUILD",
-    "description": "Brings the stability and massive repository of Debian to mobile devices. Ideal for users who want a standard Linux experience."
+    "description": "Brings the stability and massive repository of Debian to mobile devices. Ideal for users who want a standard Linux experience.",
+    "type": "chroot"
   },
   {
     "id": "arch_arm",
@@ -80,7 +87,8 @@
     "archive_format": "tar.gz",
     "size_mb": 980,
     "sha256": "VERIFIED_BY_BUILD",
-    "description": "A lightweight and flexible distribution. Access the software via the legendary Arch User Repository (AUR)."
+    "description": "A lightweight and flexible distribution. Access the software via the legendary Arch User Repository (AUR).",
+    "type": "chroot"
   },
   {
     "id": "manjaro",
@@ -93,7 +101,8 @@
     "archive_format": "tar.gz",
     "size_mb": 210,
     "sha256": "VERIFIED_BY_BUILD",
-    "description": "Offers the power of Arch Linux with a more user-friendly setup. Comes with Phosh or Plasma Mobile pre-configured."
+    "description": "Offers the power of Arch Linux with a more user-friendly setup. Comes with Phosh or Plasma Mobile pre-configured.",
+    "type": "chroot"
   },
   {
     "id": "fedora",
@@ -105,7 +114,30 @@
     "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/41/Workstation/aarch64/images/Fedora-Workstation-41-1.4.aarch64.raw.xz",
     "archive_format": "raw.xz",
     "size_mb": 3000,
+    "sha256": "ff9d1899b67a9f858d91e891303b3ffb5ecf810fda6b59e14edd3f72db692cc3",
+    "description": "Focuses on modern tech stacks like Wayland and PipeWire, with first-class SELinux integration for maximum security.",
+    "type": "chroot"
+  },
+  {
+    "id": "droidian",
+    "name": "Droidian",
+    "tagline": "Debian + Phosh for Mobile",
+    "kernel": "Halium 4.9+",
+    "rating": "4.7",
+    "initial": "D",
+    "url": "https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-arm64.tar.xz",
+    "archive_format": "tar.xz",
+    "size_mb": 260,
     "sha256": "VERIFIED_BY_BUILD",
-    "description": "Focuses on modern tech stacks like Wayland and PipeWire, with first-class SELinux integration for maximum security."
+    "type": "halium",
+    "description": "Droidian transforms a standard Debian rootfs into a full mobile Halium environment with Phosh, lxc-android-config, and libhybris. After extraction, the app installs all needed components and configures the Android LXC container to use the real system partition.",
+    "display_stack": [
+      "phoc (Wayland compositor)",
+      "seatd (seat management)",
+      "elogind (session manager)",
+      "lxc (container runtime)",
+      "lxc-android-config (Android LXC integration)",
+      "libhybris (Android GL passthrough)"
+    ]
   }
 ]
