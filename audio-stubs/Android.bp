@@ -1,0 +1,19 @@
+//
+// Audio compatibility stubs for sdm845/perseus on Android 15.
+//
+
+cc_library_shared {
+    name: "libsndcardparser",
+
+    srcs: ["libsndcardparser_stub.c"],
+
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+
+    vendor: true,
+
+    // 64-bit PulseAudio loads the 64-bit vendor HAL/libs.
+    compile_multilib: "64",
+}

@@ -27,6 +27,6 @@ magisk-replace: magisk-boot
 	@echo "=== boot.img is now Magisk-patched ==="
 
 # Full build with Magisk integration
-.PHONY: nethunter
-nethunter: bacon magisk-replace
-	@echo "=== NetHunter ROM build complete with Magisk ==="
+.PHONY: kaos
+kaos: bacon magisk-replace
+	@echo "=== Kaos ROM build complete with Magisk ==="

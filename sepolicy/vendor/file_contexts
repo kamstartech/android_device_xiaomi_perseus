@@ -1,20 +1,28 @@
-# NetHunter File Contexts
-# Define security contexts for NetHunter files
+# Kaos File Contexts
+# Define security contexts for Kaos files
 
-# NetHunter scripts in /system/bin/ (moved from vendor for init:s0 access)
-/system/bin/nethunter-bridge          u:object_r:shell_exec:s0
-/system/bin/nethunter-service         u:object_r:shell_exec:s0
-/system/bin/nethunter-starter         u:object_r:shell_exec:s0
-/system/bin/nethunter-chroot-install  u:object_r:shell_exec:s0
-/system/bin/nethunter                 u:object_r:shell_exec:s0
-/system/bin/nethunter-ssh             u:object_r:shell_exec:s0
-/system/bin/nethunter-mode-check      u:object_r:shell_exec:s0
+# Kaos scripts in /system/bin/ (moved from vendor for init:s0 access)
+/system/bin/kaos-bridge          u:object_r:shell_exec:s0
+/system/bin/kaos-service         u:object_r:shell_exec:s0
+/system/bin/kaos-starter         u:object_r:shell_exec:s0
+/system/bin/kaos-chroot-install  u:object_r:shell_exec:s0
+/system/bin/kaos-installer       u:object_r:shell_exec:s0
+/system/bin/kaos-initializer     u:object_r:shell_exec:s0
+/system/bin/kaos                 u:object_r:shell_exec:s0
+/system/bin/kaos-ssh             u:object_r:shell_exec:s0
 
-# NetHunter data directories
-/data/local/nhsystem(/.*)?            u:object_r:shell_data_file:s0
-/data/local/tmp/nethunter.*           u:object_r:shell_data_file:s0
+# Kaos native binaries
+/system/bin/kaos-touch-input     u:object_r:shell_exec:s0
+/system/bin/unshare_kaos         u:object_r:shell_exec:s0
+/system/bin/busybox_kaos         u:object_r:shell_exec:s0
+/system/bin/kaos-display-bridge  u:object_r:shell_exec:s0
+/system/bin/kaos-display-ctl     u:object_r:shell_exec:s0
+
+# Kaos data directories
+/data/local/kaos_system(/.*)?         u:object_r:shell_data_file:s0
+/data/local/tmp/kaos.*                u:object_r:shell_data_file:s0
 /data/\.stowaway(/.*)?                u:object_r:shell_data_file:s0
 /data/rootfs(/.*)?                    u:object_r:shell_data_file:s0
 
 # Cache boot mode flag
-/cache/nethunter(/.*)?                u:object_r:cache_file:s0
+/cache/kaos(/.*)?                     u:object_r:cache_file:s0

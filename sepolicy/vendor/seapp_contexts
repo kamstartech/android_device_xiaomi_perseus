@@ -1,4 +1,4 @@
-# NetHunter App SELinux contexts
+# Kaos App SELinux contexts
 # Apps now use sharedUserId="android.uid.shell" so they inherit shell domain
 # No custom domain mappings needed here
 

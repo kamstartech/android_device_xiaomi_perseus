@@ -5,4 +5,6 @@
 #
 
 PRODUCT_MAKEFILES := \
-    $(LOCAL_DIR)/lineage_perseus.mk
+    $(LOCAL_DIR)/lineage_perseus.mk \
+    $(LOCAL_DIR)/hadk_perseus.mk \
+    $(LOCAL_DIR)/droidian_perseus.mk

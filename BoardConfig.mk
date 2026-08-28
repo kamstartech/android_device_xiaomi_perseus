@@ -12,6 +12,9 @@ BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
 
 DEVICE_PATH := device/xiaomi/perseus
 
+# Kaos boot animation (canonical 1080x2400 asset; other devices can point to the same file)
+TARGET_BOOTANIMATION := art/kaos-boot-logo/bootanimation.zip
+
 # Assert
 TARGET_OTA_ASSERT_DEVICE := perseus
 
@@ -43,6 +46,7 @@ BOARD_QTI_DYNAMIC_PARTITIONS_SIZE := 5700059136 # (BOARD_SUPER_PARTITION_SIZE - 
 
 # SEPolicy — unconditional: hybris-hal needs vendor policy dirs for HAL builds.
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
+BOARD_VENDOR_SEPOLICY_DIRS += kaos/sepolicy/vendor
 PRODUCT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/private
 
 # HIDL manifest — unconditional: needed by hybris-hal for HAL interface resolution.
@@ -50,9 +54,10 @@ DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/manifest.xml
 
 # -----------------------------------------------------------------
 # Android ROM-only: recovery, TWRP, MultiROM, vendor blobs, CTS/VTS.
-# Skipped for hybris-hal / HADK builds (HYBRIS_HAL_BUILD=1).
+# Skipped for hybris-hal / HADK builds (HYBRIS_HAL_BUILD=1) and for
+# Droidian builds (DROIDIAN_BUILD=1).
 # -----------------------------------------------------------------
-ifneq ($(HYBRIS_HAL_BUILD),1)
+ifneq ($(filter 1,$(HYBRIS_HAL_BUILD) $(DROIDIAN_BUILD)),1)
 
 # Properties (system/vendor prop files reference Android-side services)
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
@@ -80,7 +85,4 @@ ADDITIONAL_DEFAULT_PROPERTIES += ro.debuggable=0
 include vendor/xiaomi/perseus/BoardConfigVendor.mk
 PRODUCT_BUILD_MICRODROID := false
 
-# Enable hybris-boot for this device (SailfishOS dual-boot)
-USE_HYBRIS_BOOT := true
-
-endif # HYBRIS_HAL_BUILD
+endif # HYBRIS_HAL_BUILD / DROIDIAN_BUILD

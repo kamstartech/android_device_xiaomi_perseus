@@ -1,17 +1,17 @@
 #!/sbin/sh
-# Kali NetHunter "Cleaned" HADK Switch Script
+# Kaos "Cleaned" HADK Switch Script
 # Optimized for Xiaomi Mi Mix 3 (perseus)
 
 set -x
 exec > /tmp/kali_switch.log 2>&1
 
 echo "#############################################"
-echo "  NetHunter: Starting Kali Host Transition   "
+echo "  Kaos: Starting Kali Host Transition   "
 echo "#############################################"
 
 # 1. Configuration
 DATA_PART="/dev/block/by-name/userdata"
-KALI_PATH="/data/local/nhsystem/kali-arm64"
+KALI_PATH="/data/local/kaos_system/kali-arm64"
 TARGET="/kali"
 BUSYBOX="/sbin/busybox"
 

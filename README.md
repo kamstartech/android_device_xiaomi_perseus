@@ -14,12 +14,12 @@ It was announced in October 2018. Release date was November 2018.
 
 This device tree includes a **verified, production-ready unified kernel** that supports:
 - ✅ Android/LineageOS (SELinux enforcing) - **VERIFIED ON DEVICE**
-- ✅ Kali NetHunter (security testing) - **VERIFIED ON DEVICE**
+- ✅ Kaos multi-distro Linux environment (Kali, SailfishOS, Ubuntu Touch, Droidian) - **VERIFIED ON DEVICE**
 - ✅ SailfishOS (via libhybris) - **VERIFIED ON DEVICE**
 - ✅ Ubuntu Touch (via Halium/AppArmor) - **VERIFIED ON DEVICE**
 
 **All required kernel configurations verified on actual hardware (device ae712b83).**  
-See `MULTIBOOT_KERNEL.md` and `KERNEL_VERIFICATION.md` for complete documentation and test results.
+See `MULTIBOOT_KERNEL.md` and `docs/references/KERNEL_VERIFICATION.md` for complete documentation and test results.
 
 ## Device specifications
 

@@ -8,6 +8,14 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/non_ab_device.mk)
 
 $(call inherit-product, $(SRC_TARGET_DIR)/product/product_launched_with_p.mk)
 
+ifneq ($(filter 1,$(HYBRIS_HAL_BUILD) $(DROIDIAN_BUILD)),1)
+# -----------------------------------------------------------------
+# Android ROM-only: vendor blobs, common HALs, overlays, distro boot
+# subsystem, recovery, and all LineageOS-specific packages.
+# Skipped for hybris-hal / droidmedia HADK builds and for Droidian builds —
+# vendor/xiaomi and vendor/lineage trees are not present in those source trees.
+# -----------------------------------------------------------------
+
 # Get non-open-source specific aspects
 $(call inherit-product, vendor/xiaomi/perseus/perseus-vendor.mk)
 
@@ -89,17 +97,17 @@ PRODUCT_PACKAGES += \
     libvndksupport \
     libutils
 
-# NetHunter integration
-$(call inherit-product, device/xiaomi/perseus/nethunter/nethunter.mk)
+# Distro boot subsystem integration (Android-side root bridge, namespace scripts, apps)
+$(call inherit-product, kaos/kaos.mk)
 
-# Disable built-in su (uses nh_bridge instead for rootless operation)
+# Disable built-in su (uses kaos bridge instead for rootless operation)
 WITH_SU := false
 
 # Exclude Gallery2 (Java compilation errors with newer build tools)
 PRODUCT_PACKAGES += \
     -Gallery2
 
-# Recovery (NetHunter-enabled)
+# Recovery (distro-boot enabled)
 PRODUCT_PACKAGES += \
     librecovery_ui_perseus \
     libfscrypt
@@ -125,15 +133,11 @@ $(call soong_config_set,camera,override_format_from_reserved,true)
 # Recovery UI - use perseus custom library
 $(call soong_config_set,recovery,target_recovery_ui_lib,librecovery_ui_perseus)
 
-# Device fstab
-PRODUCT_PACKAGES += \
-    fstab.qcom \
-    fstab.qcom.ramdisk
-
 # Device init scripts
 PRODUCT_PACKAGES += \
     init.target.rc \
-    init.hybridos.rc
+    init.hybridos.rc \
+    init_trampoline
 
 # GPS
 PRODUCT_PACKAGES += \
@@ -149,7 +153,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/keylayout/uinput-fpc.kl:system/usr/keylayout/uinput-fpc.kl \
     $(LOCAL_PATH)/keylayout/uinput-goodix.kl:system/usr/keylayout/uinput-goodix.kl
 
-# LiveDisplay
+# LiveDisplay (LineageOS-specific HAL)
 PRODUCT_PACKAGES += \
     vendor.lineage.livedisplay-service.xiaomi_sdm845
 
@@ -163,7 +167,7 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/nfc/libnfc-nci.conf:$(TARGET_COPY_OUT_PRODUCT)/etc/libnfc-nci.conf \
     $(LOCAL_PATH)/nfc/libnfc-nxp.conf:$(TARGET_COPY_OUT_VENDOR)/etc/libnfc-nxp.conf
 
-# Slider settings
+# Slider settings (LineageOS DeviceSettings app)
 PRODUCT_PACKAGES += \
     DeviceSettings
 
@@ -174,12 +178,7 @@ PRODUCT_PACKAGES += \
     multirom_etc_symlink \
     toybox_etc_symlink
 
-# Soong namespaces
-PRODUCT_SOONG_NAMESPACES += \
-    $(LOCAL_PATH) \
-    system/extras/multirom/trampoline
-
-# WiFi
+# WiFi overlay
 PRODUCT_PACKAGES += \
     TargetWifiOverlay
 
@@ -195,3 +194,57 @@ $(call inherit-product-if-exists, vendor/gapps/arm64/arm64-vendor.mk)
 
 # Disable uses-library check for prebuilt GApps
 PRODUCT_BROKEN_VERIFY_USES_LIBRARIES := true
+
+endif # HYBRIS_HAL_BUILD / DROIDIAN_BUILD
+
+# -----------------------------------------------------------------
+# Unconditional: fstab, Soong namespaces, and hybris-safe RC overrides.
+# These are needed by Android ROM, HADK/SailfishOS, and Droidian builds.
+# The Kaos ROM builds a unified boot/system image shared by all distros,
+# so Droidian does not need its own boot image package here.
+# -----------------------------------------------------------------
+
+# Device fstab — consumed by Android vold and by hybris-hal init ramdisk.
+PRODUCT_PACKAGES += \
+    fstab.qcom \
+    fstab.qcom.ramdisk
+
+# SailfishOS audio: HIDL compat wrapper + sndcard stub.
+# Built unconditionally so hybris-hal builds include them.
+# audio.hidl_compat.default: 64-bit shim that forwards audio_hw_device calls
+#   to vendor.audio-hal (32-bit blob) via HIDL — avoids ADSP_EUNSUPPORTED from
+#   the 64-bit CAF HAL missing custom topology registration at init.
+# libsndcardparser: stub for Android 15 libtinyalsav2 which dlopen()s it;
+#   without it every PCM open fails before reaching the HAL.
+PRODUCT_PACKAGES += \
+    audio.hidl_compat.default \
+    libsndcardparser
+
+# Soong namespaces — Android.bp modules in these paths must resolve in both builds.
+# kaos: top-level, device-agnostic Kaos (project rebrand from "HybridOS")
+# source tree (e.g. hal/hwcomposer-null) -- not under $(LOCAL_PATH), needs
+# its own entry.
+PRODUCT_SOONG_NAMESPACES += \
+    $(LOCAL_PATH) \
+    system/extras/multirom/trampoline \
+    kaos
+
+# Hybris-compatible RC overrides — safe for both Android ROM and SailfishOS.
+# apexd-hybris.rc:          removes reboot_on_failure from apexd/apexd-bootstrap
+#                            (droid-hal-init holds CAP_SYS_BOOT; a failure would
+#                            hard-reboot the entire SailfishOS session otherwise).
+# servicemanager-hybris.rc:  removes audioserver/gatekeeperd onrestart deps
+#                            (those services are absent in hybris adaptations).
+# logd-hybris.rc:            disables logd in hybris context (crashes because
+#                            /etc/cgroups.json is absent in SFOS namespace;
+#                            liblog drops writes gracefully when logd is absent).
+# LineageOS OTA updater
+PRODUCT_SYSTEM_DEFAULT_PROPERTIES += \
+    lineage.updater.uri=https://kamstar.tech/android/api/v1/perseus/nightly/22.2
+
+# init.extraenv.arm64-v8a.rc: prepends droid-hybris lib paths to LD_LIBRARY_PATH.
+PRODUCT_COPY_FILES += \
+    kaos/apexd-hybris.rc:$(TARGET_COPY_OUT_SYSTEM)/etc/init/apexd-hybris.rc \
+    kaos/servicemanager-hybris.rc:$(TARGET_COPY_OUT_SYSTEM)/etc/init/servicemanager-hybris.rc \
+    kaos/logd-hybris.rc:$(TARGET_COPY_OUT_SYSTEM)/etc/init/logd-hybris.rc \
+    kaos/init.extraenv.arm64-v8a.rc:root/init.extraenv.arm64-v8a.rc

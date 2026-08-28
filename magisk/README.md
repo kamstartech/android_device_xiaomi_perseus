@@ -1,4 +1,4 @@
-# Magisk Integration for NetHunter ROM
+# Magisk Integration for Kaos ROM
 
 This directory contains scripts to automatically patch boot.img with Magisk during the ROM build process.
 

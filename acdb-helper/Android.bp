@@ -1,0 +1,20 @@
+//
+// 32-bit ACDB loader test/helper for SailfishOS audio bring-up.
+//
+
+cc_binary {
+    name: "acdb_helper32",
+    srcs: ["acdb_helper.c"],
+    cflags: [
+        "-Wall",
+        "-Werror",
+    ],
+    shared_libs: [
+        "libacdbloader",
+        "libcutils",
+        "liblog",
+        "libdl",
+    ],
+    compile_multilib: "32",
+    vendor: true,
+}

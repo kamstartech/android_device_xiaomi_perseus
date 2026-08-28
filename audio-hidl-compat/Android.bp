@@ -1,0 +1,42 @@
+//
+// 64-bit Audio HAL HIDL compatibility wrapper for SailfishOS.
+//
+// This wrapper implements the legacy audio_hw_device interface and forwards
+// all calls to the Android Audio HAL service (vendor.audio-hal) over Binder.
+// It allows a 64-bit PulseAudio process to use the 32-bit vendor audio HAL
+// blob that LineageOS uses for in-call audio on sdm845.
+//
+// Based on Halium's audio.hidl_compat.default:
+// https://github.com/Halium/android_vendor_halium_hardware
+//
+
+cc_library_shared {
+    name: "audio.hidl_compat.default",
+
+    srcs: ["audio_hw.cpp"],
+
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-Wno-unused-parameter",
+    ],
+
+    shared_libs: [
+        "libbase",
+        "libcutils",
+        "liblog",
+        "libutils",
+        "libaudiohal@6.0",
+    ],
+
+    header_libs: [
+        "libaudiohal_headers",
+        "libaudioclient_headers",
+        "libhardware_headers",
+    ],
+
+    relative_install_path: "hw",
+
+    // We only need the 64-bit wrapper because PulseAudio is 64-bit.
+    compile_multilib: "64",
+}

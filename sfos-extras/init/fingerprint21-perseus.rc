@@ -1,0 +1,11 @@
+# SFOS-only HIDL fingerprint@2.1 bridge (TRD-037).
+# Wraps the legacy goodix hw module behind the HIDL 2.1 interface for
+# sailfish-fpd-community. The Lineage AIDL shim (vendor.fingerprint-default,
+# class late_start) never starts under droid-hal-init, so the goodix TA is
+# free for this service. Requires the VINTF manifest patch in
+# droid-hal-startup.sh (hwservicemanager enforces declarations).
+service fingerprint-2-1 /usr/libexec/droid-hybris/system/bin/android.hardware.biometrics.fingerprint@2.1-service.perseus
+    class hal
+    user system
+    group system input uhid
+    capabilities SYS_NICE
