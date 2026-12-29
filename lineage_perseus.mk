@@ -30,7 +30,7 @@ PRODUCT_MODEL := Mi MIX 3
 PRODUCT_MANUFACTURER := Xiaomi
 
 # Kaos per-device property
-PRODUCT_PROPERTY_OVERRIDES += \
+PRODUCT_SYSTEM_PROPERTIES += \
     ro.kaos.device=perseus
 
 # Use release keys by default

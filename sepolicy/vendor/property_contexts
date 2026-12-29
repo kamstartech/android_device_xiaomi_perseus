@@ -7,8 +7,8 @@ kaos.boot_mode        u:object_r:system_prop:s0
 # Kaos runtime properties (set by init services)
 kaos.                 u:object_r:system_prop:s0
 
-# Kaos read-only properties
-ro.kaos.              u:object_r:default_prop:s0
+# Kaos read-only properties (build_prop: every app may read them)
+ro.kaos.              u:object_r:build_prop:s0
 
 # Root access control
 persist.sys.root_access    u:object_r:system_prop:s0
