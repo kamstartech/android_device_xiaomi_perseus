@@ -112,11 +112,6 @@ PRODUCT_PACKAGES += \
     librecovery_ui_perseus \
     libfscrypt
 
-PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/multirom/mrom.fstab:$(TARGET_COPY_OUT_RECOVERY)/root/mrom.fstab \
-    $(LOCAL_PATH)/multirom/mr_init_devices.c:$(TARGET_COPY_OUT_RECOVERY)/root/mr_init_devices.c \
-    $(LOCAL_PATH)/multirom/mr_hooks.c:$(TARGET_COPY_OUT_RECOVERY)/root/mr_hooks.c
-
 # Audio
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/audio/audio_platform_info.xml:$(TARGET_COPY_OUT_VENDOR)/etc/audio_platform_info.xml \
@@ -136,7 +131,6 @@ $(call soong_config_set,recovery,target_recovery_ui_lib,librecovery_ui_perseus)
 # Device init scripts
 PRODUCT_PACKAGES += \
     init.target.rc \
-    init.hybridos.rc \
     init_trampoline
 
 # GPS

@@ -1,39 +1,15 @@
 // Copyright (C) 2025 The LineageOS Project
-// Perseus Kaos Recovery UI Extension
-//
-// Uses stock LineageOS ScreenRecoveryUI as the base.
-// Kaos features are layered in via librecovery_ui_kaos.
-// No TWRP dependency.
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
 }
 
-// Device-specific recovery UI library.
-// This is referenced by TARGET_RECOVERY_UI_LIB in BoardConfig.mk.
-// make_device() is provided by kaos_device.cpp via librecovery_ui_kaos.
+// Used by TARGET_RECOVERY_UI_LIB; make_device() is in bootable/recovery/kaos/kaos_device.cpp.
 cc_library_static {
     name: "librecovery_ui_perseus",
     recovery: true,
-    defaults: [
-        "recovery_defaults",
-    ],
 
-    // librecovery_ui_kaos merges in libkaos_recovery (which owns
-    // kaos_device.cpp and all feature code) and exposes make_device().
     whole_static_libs: [
         "librecovery_ui_kaos",
-    ],
-
-    static_libs: [
-        "librecovery_ui",
-        "libminui",
-    ],
-
-    shared_libs: [
-        "libbase",
-        "liblog",
-        "libpng",
-        "libz",
     ],
 }

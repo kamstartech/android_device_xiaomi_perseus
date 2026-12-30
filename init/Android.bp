@@ -16,9 +16,3 @@ prebuilt_etc {
     sub_dir: "init/hw",
     soc_specific: true,
 }
-prebuilt_etc {
-    name: "init.hybridos.rc",
-    src: "init.hybridos.rc",
-    sub_dir: "init/hw",
-    soc_specific: true,
-}
